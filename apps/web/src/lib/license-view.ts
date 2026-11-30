@@ -30,8 +30,9 @@ export function activeDeviceCount(license: LicenseDetails): number {
 /**
  * Expiry display for the license card.
  * - Subscription (has_payment_method, i.e. a Stripe subscription is attached):
- *   the current period end — "Renews" while active, "Ends" once canceled or
- *   past_due (how long the payment still covers). null when no period end is
+ *   the current period end — "Renews" while active, "Ends" once canceled,
+ *   past_due, or active but set to cancel at period end (how long the
+ *   payment still covers). null when no period end is
  *   recorded or the license is expired/revoked.
  * - Lifetime / community: null → render "Never".
  */
@@ -40,7 +41,9 @@ export function expiresAt(
 ): { label: 'Renews' | 'Ends'; date: string } | null {
   const date = license.subscription?.current_period_end;
   if (!license.subscription?.has_payment_method || !date) return null;
-  if (license.status === 'active') return { label: 'Renews', date };
+  if (license.status === 'active') {
+    return { label: license.subscription.cancel_at_period_end ? 'Ends' : 'Renews', date };
+  }
   if (license.status === 'canceled' || license.status === 'past_due') {
     return { label: 'Ends', date };
   }

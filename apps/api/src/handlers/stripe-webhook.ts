@@ -586,6 +586,7 @@ async function handleSubscriptionCreated(
       stripePriceId: priceId,
       currentPeriodStart: periodStart,
       currentPeriodEnd: periodEnd,
+      cancelAtPeriodEnd: subscription.cancel_at_period_end,
     });
 
     console.log(`[Stripe] Created license for subscription ${subscription.id}`);
@@ -729,6 +730,7 @@ async function handleSubscriptionUpdated(
     stripePriceId: priceId,
     currentPeriodStart: period.startISO ?? undefined,
     currentPeriodEnd: period.endISO ?? undefined,
+    cancelAtPeriodEnd: subscription.cancel_at_period_end,
   });
 }
 
@@ -758,7 +760,12 @@ async function handleSubscriptionDeleted(
     endedISO !== undefined &&
     (!license.currentPeriodEnd || new Date(endedISO) < new Date(license.currentPeriodEnd));
 
-  await cancelLicense(db, license.id, endsEarly ? endedISO : undefined);
+  await cancelLicense(
+    db,
+    license.id,
+    endsEarly ? endedISO : undefined,
+    subscription.cancel_at_period_end
+  );
   console.log(`[Stripe] License ${license.id} canceled${endsEarly ? ` (ended early at ${endedISO})` : ''}`);
 }
 

@@ -188,6 +188,7 @@ async function licenseRows() {
     current_period_end: string | null;
     revoked_reason: string | null;
     last_paid_invoice_id: string | null;
+    cancel_at_period_end: number | null;
   }>('SELECT * FROM licenses');
 }
 
@@ -712,6 +713,19 @@ describe('customer.subscription.updated', () => {
     expect(spy).toHaveBeenCalledTimes(1);
     const [license] = await licenseRows();
     expect(license.plan).toBe('team');
+    expect(license.status).toBe('active');
+  });
+
+  it('stores cancel_at_period_end and clears it when the cancellation is undone', async () => {
+    await seedSubscriptionLicense();
+    expect((await licenseRows())[0].cancel_at_period_end).toBe(0);
+
+    await deliver(subscriptionEvent('customer.subscription.updated', { cancel_at_period_end: true }));
+    expect((await licenseRows())[0].cancel_at_period_end).toBe(1);
+
+    await deliver(subscriptionEvent('customer.subscription.updated', { cancel_at_period_end: false }));
+    const [license] = await licenseRows();
+    expect(license.cancel_at_period_end).toBe(0);
     expect(license.status).toBe('active');
   });
 
