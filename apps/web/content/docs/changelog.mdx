@@ -9,6 +9,24 @@ The authoritative changelog lives on GitHub:
 **[replimap-community — CHANGELOG.md](https://github.com/RepliMap/replimap-community/blob/main/CHANGELOG.md)**.
 Version history is also visible on [PyPI](https://pypi.org/project/replimap/#history).
 
+## Recent highlights (v0.7.0)
+
+- Requires Python 3.11 or newer. Earlier releases declared 3.10 support but
+  could not start on it
+- `codify --vpc <vpc-id>` limits output to one VPC. On the free plan,
+  `imports.tf` is written for a single-VPC run; the whole account needs Pro
+- Scans that could not read some resource types now say so in every command
+  that scans, and are cached as partial
+- The MCP server is experimental and now requires `--workspace`; every path it
+  reads or writes stays inside that directory. See
+  [CI and AI agents](/docs/ci-and-agents)
+- `RepliMap.cost()` and `RepliMap.dr_readiness()` were removed from the Python
+  API
+- Fixes for script injection in generated HTML reports, plaintext secrets from
+  Terraform state in drift reports, and unescaped resource ids in generated
+  import files
+- `license deactivate` now releases the machine slot on the server
+
 ## Recent highlights (v0.6.1)
 
 - Air-gapped activation for the Sovereign plan: `replimap license machine-id`

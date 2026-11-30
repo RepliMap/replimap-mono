@@ -12,9 +12,10 @@ interface LicenseCardProps {
 }
 
 export function LicenseCard({ license }: LicenseCardProps) {
-  // Status-dependent: active licenses renew (→ "Never"); canceled/past_due
-  // show the paid-through date. See license-view.expiresAt.
-  const paidThrough = expiresAt(license);
+  // Subscriptions show "Renews"/"Ends <date>"; "Never" only for licenses
+  // without a subscription (lifetime/community). See license-view.expiresAt.
+  const expiry = expiresAt(license);
+  const isSubscription = !!license.subscription?.has_payment_method;
   return (
     <Card>
       <CardHeader>
@@ -40,15 +41,17 @@ export function LicenseCard({ license }: LicenseCardProps) {
           <div>
             <dt className="text-sm text-muted-foreground">Expires</dt>
             <dd className="mt-1">
-              {paidThrough ? (
+              {expiry ? (
                 <>
                   <span className="font-semibold">
-                    {new Date(paidThrough).toLocaleDateString()}
+                    {expiry.label} {new Date(expiry.date).toLocaleDateString()}
                   </span>
                   <span className="text-sm text-muted-foreground block">
-                    {formatTimeUntil(new Date(paidThrough))}
+                    {formatTimeUntil(new Date(expiry.date))}
                   </span>
                 </>
+              ) : isSubscription ? (
+                <span className="font-semibold">—</span>
               ) : (
                 <span className="text-emerald-500 font-semibold">Never</span>
               )}

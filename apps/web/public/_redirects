@@ -1,1 +1,4 @@
-# No redirects. /pricing is a real page (src/app/pricing/page.tsx).
+# Cloudflare Workers Static Assets redirects (see wrangler.jsonc). Released CLIs open these URLs.
+/checkout/pro /checkout?plan=pro 302
+/checkout/team /checkout?plan=team 302
+/contact /pricing 302

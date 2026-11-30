@@ -18,15 +18,15 @@ export function GracePeriodInfo({ graceDays, plan }: GracePeriodInfoProps) {
           <div className="flex items-center justify-between">
             <CardTitle className="text-base">Offline Mode</CardTitle>
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-500">
-              Online Required
+              No Grace Period
             </span>
           </div>
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
             Your <span className="font-semibold capitalize">{plan}</span> plan
-            requires an internet connection to validate your license. Consider
-            upgrading for offline grace period.
+            has no offline grace period. Paid plans keep working offline after
+            their paid period ends: 7 days on Pro, 14 on Team, 30 on Sovereign.
           </p>
           <div className="mt-4">
             <UpgradeHint currentPlan={plan} />
@@ -48,10 +48,11 @@ export function GracePeriodInfo({ graceDays, plan }: GracePeriodInfoProps) {
       </CardHeader>
       <CardContent>
         <p className="text-sm text-muted-foreground">
-          After your paid period ends, your license keeps working offline for
-          up to <span className="font-semibold">{graceDays} days</span>. After
-          that, you&apos;ll need to reconnect and renew to continue using
-          RepliMap.
+          Your license works offline until the paid period ends plus{' '}
+          <span className="font-semibold">{graceDays} days</span>. After each
+          renewal, run <code>replimap license refresh</code> once while online
+          (CLI 0.8.0 and later; until then, run{' '}
+          <code>replimap license activate KEY</code> again).
         </p>
 
         {plan === 'sovereign' && (

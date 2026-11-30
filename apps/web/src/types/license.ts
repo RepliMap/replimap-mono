@@ -66,6 +66,8 @@ export interface LicenseSubscription {
   current_period_start: string | null;
   current_period_end: string | null;
   has_payment_method: boolean;
+  /** Subscription ends at current_period_end instead of renewing (absent on older API responses). */
+  cancel_at_period_end?: boolean;
 }
 
 /**

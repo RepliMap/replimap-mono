@@ -474,12 +474,20 @@ describe('Billing Endpoints', () => {
           } as unknown as ReturnType<typeof db.createDb>);
         }
 
+        function stripeSubscriptions(statuses: string[]) {
+          mockFetch.mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({ data: statuses.map((status, i) => ({ id: `sub_${i}`, status })) }),
+          });
+        }
+
         it('reuses the stored Stripe customer instead of customer_email', async () => {
           existingUser({ customer_id: 'cus_existing', has_live_subscription: 0 });
+          stripeSubscriptions([]);
           stripeOk();
           const res = await post(validBody);
           expect(res.status).toBe(200);
-          const params = new URLSearchParams(mockFetch.mock.calls[0][1]?.body as string);
+          const params = new URLSearchParams(mockFetch.mock.calls[1][1]?.body as string);
           expect(params.get('customer')).toBe('cus_existing');
           expect(params.has('customer_email')).toBe(false);
         });
@@ -494,6 +502,33 @@ describe('Billing Endpoints', () => {
           expect(mockFetch).not.toHaveBeenCalled();
         });
 
+        it.each(['active', 'trialing', 'past_due', 'incomplete'])(
+          '409 SUBSCRIPTION_EXISTS when Stripe already has a %s subscription the webhook has not recorded yet',
+          async (status) => {
+            existingUser({ customer_id: 'cus_existing', has_live_subscription: 0 });
+            stripeSubscriptions(['canceled', status]);
+            const res = await post(validBody);
+            const data = await parseResponse<ErrorResponse>(res);
+            expect(res.status).toBe(409);
+            expect(data.error_code).toBe('SUBSCRIPTION_EXISTS');
+            // Only the list call; no checkout session is created.
+            expect(mockFetch).toHaveBeenCalledTimes(1);
+            const [url, init] = mockFetch.mock.calls[0];
+            expect(init?.method).toBe('GET');
+            expect(String(url)).toContain('https://api.stripe.com/v1/subscriptions?');
+            expect(new URL(String(url)).searchParams.get('customer')).toBe('cus_existing');
+          }
+        );
+
+        it('proceeds when the customer only has canceled or expired subscriptions', async () => {
+          existingUser({ customer_id: 'cus_existing', has_live_subscription: 0 });
+          stripeSubscriptions(['canceled', 'incomplete_expired']);
+          stripeOk();
+          const res = await post(validBody);
+          expect(res.status).toBe(200);
+          expect(mockFetch).toHaveBeenCalledTimes(2);
+        });
+
         it('refuses lifetime for an existing subscriber too; Stripe is not called', async () => {
           existingUser({ customer_id: 'cus_existing', has_live_subscription: 1 });
           const res = await post({ ...validBody, billing_period: 'lifetime' });
@@ -502,6 +537,27 @@ describe('Billing Endpoints', () => {
           expect(data.message).toContain('Lifetime plans are no longer sold');
           expect(mockFetch).not.toHaveBeenCalled();
         });
+      });
+
+      it('sends an idempotency key so a double click reuses one session', async () => {
+        vi.mocked(db.createDb).mockReturnValue({
+          get: vi.fn().mockResolvedValue(null), // new buyer: no Stripe customer yet
+        } as unknown as ReturnType<typeof db.createDb>);
+        vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+        const keyOf = (call: number) =>
+          new Headers(mockFetch.mock.calls[call][1]?.headers).get('Idempotency-Key');
+
+        stripeOk();
+        stripeOk();
+        stripeOk();
+        expect((await post(validBody)).status).toBe(200);
+        expect((await post(validBody)).status).toBe(200);
+        expect((await post({ ...validBody, plan: 'team' })).status).toBe(200);
+
+        expect(keyOf(0)).toContain(USER_ID);
+        expect(keyOf(1)).toBe(keyOf(0));
+        expect(keyOf(2)).not.toBe(keyOf(0));
+        vi.mocked(Date.now).mockRestore();
       });
 
       it.each([

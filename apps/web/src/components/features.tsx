@@ -22,7 +22,7 @@ const features = [
     icon: Network,
     title: "Dependency Mapping",
     description:
-      "Visualize resource relationships and blast radius in an interactive graph — one self-contained HTML file you can open air-gapped or hand to a client.",
+      "Map resource relationships in an interactive graph (free on every plan; the Community HTML export is watermarked) — one self-contained HTML file you can open air-gapped or hand to a client. Pro adds the deps command (Dependency Explorer) to see the impact of changing one resource.",
   },
   {
     icon: Zap,

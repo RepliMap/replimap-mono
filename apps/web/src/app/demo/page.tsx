@@ -68,13 +68,13 @@ export default function DemoPage() {
             <p className="text-lg text-muted-foreground leading-relaxed">
               Everything below comes from &ldquo;Acme Shop&rdquo;, a fictional AWS account
               (123456789012, <Code>example.com</Code>) that contains no real infrastructure. The
-              scanners and the <Code>codify</Code> pipeline are the real ones (RepliMap{" "}
-              {s.replimapVersion}); nothing in the outputs is mocked. The scan found{" "}
+              scanners and the <Code>codify</Code> pipeline are the real ones; nothing in the outputs is
+              mocked. This demo was generated with RepliMap {s.replimapVersion}. The current release
+              is 0.7.0, and it generates Terraform for 39 resource types. The scan found{" "}
               <strong className="text-foreground">{s.scanned} resources</strong>, which became a
               graph of <strong className="text-foreground">{s.graphNodes} nodes</strong> and{" "}
               <strong className="text-foreground">{s.graphEdges} edges</strong>.{" "}
-              <strong className="text-foreground">{s.imports} imports</strong> across {s.importTypes}{" "}
-              resource types were generated, and the Terraform passes{" "}
+              <strong className="text-foreground">{s.imports} imports</strong> were generated, and the Terraform passes{" "}
               <Code>terraform validate</Code> ({s.terraformVersion}). {s.graphOnlyResources}{" "}
               resources ({s.graphOnlyTypes} types) are graph-only and not generated,{" "}
               {s.cfnSkipped} were skipped because CloudFormation owns them, and{" "}

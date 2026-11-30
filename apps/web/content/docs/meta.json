@@ -5,6 +5,7 @@
     "index",
     "installation",
     "quick-start",
+    "ci-and-agents",
     "---Core Concepts",
     "security",
     "iam-policy",

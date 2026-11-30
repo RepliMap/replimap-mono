@@ -59,6 +59,8 @@ interface GetLicenseResponse {
     current_period_start: string | null;
     current_period_end: string | null;
     has_payment_method: boolean;
+    /** Subscription ends at current_period_end instead of renewing. */
+    cancel_at_period_end: boolean;
   };
   created_at: string;
 }
@@ -145,6 +147,7 @@ export async function handleGetOwnLicense(
       current_period_start: string | null;
       current_period_end: string | null;
       stripe_subscription_id: string | null;
+      cancel_at_period_end: number | null;
       created_at: string;
       active_machines: number;
     }>(sql`
@@ -155,6 +158,7 @@ export async function handleGetOwnLicense(
         l.current_period_start,
         l.current_period_end,
         l.stripe_subscription_id,
+        l.cancel_at_period_end,
         l.created_at,
         (SELECT COUNT(*) FROM license_machines lm WHERE lm.license_id = l.id AND lm.is_active = 1) as active_machines
       FROM licenses l
@@ -191,6 +195,7 @@ export async function handleGetOwnLicense(
         current_period_start: result.current_period_start,
         current_period_end: result.current_period_end,
         has_payment_method: !!result.stripe_subscription_id,
+        cancel_at_period_end: !!result.cancel_at_period_end,
       },
       created_at: result.created_at,
     };

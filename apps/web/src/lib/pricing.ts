@@ -2,13 +2,14 @@
  * RepliMap Pricing Configuration v4.0
  *
  * Philosophy: "Gate Output, Not Input"
- * - Unlimited scans for all tiers
+ * - Unlimited scans for all tiers (no AWS-account limit on any plan)
  * - Unlimited resources per scan
  * - Charge when users export/download
  *
  * Tier Structure (single source of truth: CLI repo technical-reference.md matrix):
  * - COMMUNITY ($0): full scan/graph/resource .tf files, coverage summary, imports.tf for one VPC
- * - PRO ($29): whole-account imports.tf scaffold, audit report export, full coverage list
+ * - PRO ($29): whole-account imports.tf scaffold, audit report export, full coverage list,
+ *   deps Dependency Explorer, audit --fix
  * - TEAM ($99): CI --fail-on-high/--fail-on-score, Trust Center report, 10 devices
  * - SOVEREIGN ($2,500): air-gapped activation by signed license file, APRA/RBNZ/NZISM
  *   compliance packs
@@ -65,22 +66,21 @@ export const PLANS: Record<PlanName, Plan> = {
     name: "Community",
     tagline: "See everything. Free.",
     price: { monthly: 0, annual: 0 },
-    description: "Scan a full account, map every dependency, and generate real Terraform — free.",
+    description: "Scan a full account, map every dependency, and generate real Terraform — free, with no account needed.",
     offlineGraceDays: 0,
     features: [
       { text: "Unlimited scans, unlimited resources", included: true },
-      { text: "1 AWS account", included: true },
-      { text: "Interactive dependency graph (self-contained HTML)", included: true },
+      { text: "Interactive dependency map (replimap graph; self-contained HTML, watermarked export)", included: true },
       { text: "Terraform resource files — full account", included: true },
       { text: "IaC coverage summary (unmanaged counts)", included: true },
       { text: "Audit score + terminal summary", included: true },
-      { text: "Requires internet connection", included: true, badge: "Online only" },
+      { text: "No account, no license, no network call to RepliMap", included: true },
       { text: "imports.tf for one VPC (codify --vpc)", included: true },
       { text: "imports.tf for the whole account", included: false },
       { text: "Audit HTML report / SOC 2 evidence export", included: false },
       { text: "Full unmanaged-resource list + coverage.json", included: false },
     ],
-    cta: "Get Started Free",
+    cta: "Install free",
     highlighted: false,
     badge: null,
   },
@@ -92,11 +92,12 @@ export const PLANS: Record<PlanName, Plan> = {
     offlineGraceDays: 7,
     features: [
       { text: "Everything in Community", included: true },
-      { text: "Unlimited AWS accounts (fair use)", included: true },
       { text: "imports.tf — import scaffold for the whole account", included: true },
       { text: "Audit HTML report + SOC 2 evidence export", included: true },
       { text: "Full unmanaged-resource list + coverage.json", included: true },
+      { text: "Dependency Explorer (replimap deps: impact of changing one resource)", included: true },
       { text: "Graph export without watermark", included: true },
+      { text: "Audit remediation code (audit --fix)", included: true },
       { text: "7 days offline grace period", included: true },
       { text: "Email support, replies within 2 business days (NZ time)", included: true },
       { text: "2 activated devices", included: true },
@@ -267,6 +268,6 @@ export function getOfflineGraceDays(plan: string): number {
  */
 export function getOfflineGraceLabel(plan: string): string {
   const days = getOfflineGraceDays(plan);
-  if (days === 0) return "Requires internet";
+  if (days === 0) return "No offline grace";
   return `${days} days grace`;
 }
