@@ -104,7 +104,7 @@ make typecheck    # Type checking
 make pre-commit   # All checks before committing
 
 # Deployment
-make deploy-web   # Deploy to Vercel
+make deploy-web   # Deploy to Cloudflare via the deploy-web GitHub Actions workflow
 make deploy-api   # Deploy to Cloudflare
 
 # Utilities

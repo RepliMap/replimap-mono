@@ -119,8 +119,8 @@ pre-commit: lint typecheck check-generated ## Run pre-commit checks
 #==============================================================================
 # Deployment
 #==============================================================================
-deploy-web: build-web ## Deploy web to Vercel
-	cd apps/web && vercel --prod
+deploy-web: ## Deploy web to Cloudflare (runs the deploy-web GitHub Actions workflow on main)
+	gh workflow run deploy-web.yml --ref main
 
 deploy-api: build-api ## Deploy api to Cloudflare
 	cd apps/api && wrangler deploy --minify
@@ -160,9 +160,9 @@ setup: check-versions ## First-time development setup
 	@echo "  make dev-api   # Start api development"
 	@echo ""
 	@echo "$(CYAN)Deployment checklist:$(RESET)"
-	@echo "  1. Vercel: Set Root Directory to 'apps/web'"
-	@echo "  2. Cloudflare: Set Root Directory to 'apps/api'"
-	@echo "  3. Add secrets: VERCEL_TOKEN, CLOUDFLARE_API_TOKEN"
+	@echo "  1. Web and api deploy from GitHub Actions on push to main"
+	@echo "     (.github/workflows/deploy-web.yml, deploy-api.yml)"
+	@echo "  2. Add repo secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID"
 
 check-versions: ## Verify installed versions meet requirements
 	@echo "$(CYAN)Checking versions...$(RESET)"
@@ -174,7 +174,7 @@ check-versions: ## Verify installed versions meet requirements
 		echo "$(RED)Node.js v$$NODE_MAJOR found, need v20+ (v24 recommended)$(RESET)"; \
 		exit 1; \
 	elif [ "$$NODE_MAJOR" -lt 24 ]; then \
-		echo "$(YELLOW)Node.js $(NODE_VERSION) - works, but v24 recommended for Vercel parity$(RESET)"; \
+		echo "$(YELLOW)Node.js $(NODE_VERSION) - works, but v24 recommended for CI parity$(RESET)"; \
 	else \
 		echo "$(GREEN)Node.js $(NODE_VERSION)$(RESET)"; \
 	fi
@@ -200,11 +200,11 @@ info: ## Show environment info
 	@echo "  pnpm:   $(PNPM_VERSION)"
 	@echo ""
 	@echo "$(GREEN)Required versions:$(RESET)"
-	@echo "  Node:   24.x (Vercel production)"
+	@echo "  Node:   24.x (CI and deploy workflows)"
 	@echo "  pnpm:   9.x"
 	@echo ""
 	@echo "$(GREEN)Components:$(RESET)"
-	@echo "  apps/web        -> Next.js 16 (Vercel)"
+	@echo "  apps/web        -> Next.js 16 (Cloudflare Workers static assets)"
 	@echo "  apps/api        -> Hono (Cloudflare Workers)"
 	@echo "  packages/config -> Shared configuration"
 	@echo ""
