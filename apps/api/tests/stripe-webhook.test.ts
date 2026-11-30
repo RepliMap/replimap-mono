@@ -187,6 +187,7 @@ async function licenseRows() {
     current_period_start: string | null;
     current_period_end: string | null;
     revoked_reason: string | null;
+    last_paid_invoice_id: string | null;
   }>('SELECT * FROM licenses');
 }
 
@@ -1229,6 +1230,19 @@ describe('invoice.payment_failed', () => {
     const [license] = await licenseRows();
     expect(license.status).toBe('active');
     expect(license.current_period_end).toBe(new Date(NEXT_END * 1000).toISOString());
+  });
+
+  it('ignores a failure delivered after invoice.paid for the same invoice', async () => {
+    await seedSubscriptionLicense();
+    // Same invoice and period: the older-period check alone cannot catch it.
+    expect((await deliver(invoiceEvent('invoice.paid'))).status).toBe(200);
+
+    const res = await deliver(invoiceEvent('invoice.payment_failed'));
+
+    expect(res.status).toBe(200);
+    const [license] = await licenseRows();
+    expect(license.status).toBe('active');
+    expect(license.last_paid_invoice_id).toBe('in_test_Invoice01');
   });
 });
 

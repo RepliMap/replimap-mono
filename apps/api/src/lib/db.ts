@@ -364,6 +364,7 @@ export async function updateLicensePlan(
     stripePriceId?: string;
     currentPeriodStart?: string;
     currentPeriodEnd?: string;
+    lastPaidInvoiceId?: string;
   }
 ): Promise<void> {
   const updates: SQLiteUpdateSetSource<typeof schema.licenses> = { updatedAt: nowISO() };
@@ -374,6 +375,7 @@ export async function updateLicensePlan(
   if (data.stripePriceId) updates.stripePriceId = data.stripePriceId;
   if (data.currentPeriodStart) updates.currentPeriodStart = data.currentPeriodStart;
   if (data.currentPeriodEnd) updates.currentPeriodEnd = data.currentPeriodEnd;
+  if (data.lastPaidInvoiceId) updates.lastPaidInvoiceId = data.lastPaidInvoiceId;
 
   await db
     .update(schema.licenses)

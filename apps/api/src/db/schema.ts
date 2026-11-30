@@ -217,6 +217,9 @@ export const licenses = sqliteTable("licenses", {
     currentPeriodStart: text("current_period_start"),
     currentPeriodEnd: text("current_period_end"),  // '2099-12-31T23:59:59.000Z' for lifetime
 
+    // Last invoice reported paid (guards against a late invoice.payment_failed)
+    lastPaidInvoiceId: text("last_paid_invoice_id"),
+
     // Timestamps
     createdAt: text("created_at")
         .default(sql`(datetime('now'))`)
