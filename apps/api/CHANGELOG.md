@@ -1,5 +1,50 @@
 # Changelog
 
+## [1.6.0](https://github.com/RepliMap/replimap-mono/compare/replimap-api-v1.5.0...replimap-api-v1.6.0) (2026-11-30)
+
+
+### Features
+
+* **api,web:** show pending cancellation as "Ends &lt;date&gt;" on the dashboard ([95b2b5e](https://github.com/RepliMap/replimap-mono/commit/95b2b5e65638163f4c59adc66d8f26f9bed0502f))
+
+
+### Bug Fixes
+
+* **api:** accept the license key from an X-License-Key header on /v1/me/* ([3247788](https://github.com/RepliMap/replimap-mono/commit/3247788550961f11c422b4a31b12155f2fe15c3a))
+* **api:** add the migration 010 columns to the Drizzle schema ([a5b29fd](https://github.com/RepliMap/replimap-mono/commit/a5b29fd3e456a3e3de75f4c0c70ef8ac801f32b0))
+* **api:** alert ops when a subscription charge is refunded ([19eac9d](https://github.com/RepliMap/replimap-mono/commit/19eac9db603dd1b85b7cd2858c781e925aaabce5))
+* **api:** allow past_due licenses for 7 days after the period end ([405a088](https://github.com/RepliMap/replimap-mono/commit/405a088f73787a198f316144966a697915b62373))
+* **api:** apply the current Stripe subscription on customer.subscription.updated ([470ae95](https://github.com/RepliMap/replimap-mono/commit/470ae95657526ffd1c4c88efe2aefe1e1eb33c9c))
+* **api:** check the Clerk azp claim and require a verified primary email ([c4bf65a](https://github.com/RepliMap/replimap-mono/commit/c4bf65a169e744c9420168eebebcc8edc74f5881))
+* **api:** CORS fail-closed, atomic device limit, gentler downgrade, 7-day past-due cap ([a6b4b40](https://github.com/RepliMap/replimap-mono/commit/a6b4b403286616415c5bcd8ef83278f7a7407792))
+* **api:** end access when a subscription is terminated early or unpaid ([63d4aea](https://github.com/RepliMap/replimap-mono/commit/63d4aeaecc3f1bf43def1fd3316f57901e983898))
+* **api:** enforce device limit when re-activating a known machine ([73e6367](https://github.com/RepliMap/replimap-mono/commit/73e6367c4619c3d557654b528569adab1c571595))
+* **api:** enforce the device limit atomically when re-activating a machine ([41e846e](https://github.com/RepliMap/replimap-mono/commit/41e846eaa3c539712a4ff4c9d15aee4804faa68b))
+* **api:** fail closed on CORS in production when CORS_ORIGIN is unset ([eb9db05](https://github.com/RepliMap/replimap-mono/commit/eb9db05dfb0ade4c569cd6cbc8ba5c623c700e89))
+* **api:** fail-open rate limiter on Workers Rate Limiting binding ([04ccbfd](https://github.com/RepliMap/replimap-mono/commit/04ccbfd444ad7f3f03f1770815944bb55fa6b87c))
+* **api:** ignore payment failures for invoices older than the paid period ([828657d](https://github.com/RepliMap/replimap-mono/commit/828657d0bda2aa5b14465642dd7381ce0f9cda4c))
+* **api:** ignore payment_failed delivered after invoice.paid for the same invoice ([d36d03d](https://github.com/RepliMap/replimap-mono/commit/d36d03d3ef5c7d1c8afd5c3770437934a8aee27c))
+* **api:** keep the most recent devices up to the new limit on plan downgrade ([fffea4c](https://github.com/RepliMap/replimap-mono/commit/fffea4c9e4391919b6373a652026f51b4336d49c))
+* **api:** keep validate's background writes alive with waitUntil ([64e9e18](https://github.com/RepliMap/replimap-mono/commit/64e9e1896fad1d4bd0fb00b79a0fae03f75eaa97))
+* **api:** make PRO and TEAM AWS accounts unlimited ([71ca3a5](https://github.com/RepliMap/replimap-mono/commit/71ca3a54d442714631c6aa1df9c0fa3422fdd8af))
+* **api:** name both license key inputs in the /v1/me/* missing-key error ([8f85826](https://github.com/RepliMap/replimap-mono/commit/8f85826aeff5e313738d73e764277286a9b25d6d))
+* **api:** never un-revoke a license from a Stripe webhook ([ff462d9](https://github.com/RepliMap/replimap-mono/commit/ff462d9db25757e7bc3ec0e7e4b6f43ca480664b))
+* **api:** only expire subscription licenses on customer.deleted ([bedf4c5](https://github.com/RepliMap/replimap-mono/commit/bedf4c53bb45d0a47dbdbb10db465629644f70e2))
+* **api:** per-email limit and uniform response for resend-key ([216c709](https://github.com/RepliMap/replimap-mono/commit/216c7090efa9abe2df1cf79a0bb45bf4f34decb7))
+* **api:** refuse a second subscription checkout before the first webhook lands ([0267ff5](https://github.com/RepliMap/replimap-mono/commit/0267ff53e1e4a0b1e9f188807a03a0376afabf0e))
+* **api:** refuse lifetime and unknown billing periods at checkout ([38e032a](https://github.com/RepliMap/replimap-mono/commit/38e032a250b9c34daa550828f5ff02f85866722b))
+* **api:** register a new machine atomically against the device limit ([06729ad](https://github.com/RepliMap/replimap-mono/commit/06729ad2af92762542ad9512d034560f33f4dde6))
+* **api:** require the license owner's Clerk session for the billing portal ([7e86865](https://github.com/RepliMap/replimap-mono/commit/7e8686587a5b28ae98ee429a6baf03cb1076b3ac))
+* **api:** resolve refunded charges to the exact license they paid for ([e264840](https://github.com/RepliMap/replimap-mono/commit/e264840d2506f4b201b97f86ee74df5e60b18382))
+* **api:** return the best usable license for the dashboard ([4929b01](https://github.com/RepliMap/replimap-mono/commit/4929b0131274396dadfc697d3821697b662f1212))
+* **api:** reuse the Stripe customer and refuse a second subscription at checkout ([cae2006](https://github.com/RepliMap/replimap-mono/commit/cae20064df6e252cf6eec8541df40d0ff48be820))
+* **api:** reveal less on public routes and in Stripe errors ([8594f27](https://github.com/RepliMap/replimap-mono/commit/8594f27c6e7e37e2ed930dae5c6664b9c21c8c87))
+* **api:** revoke license and alert ops on charge.dispute.created ([0a4d237](https://github.com/RepliMap/replimap-mono/commit/0a4d237055296c668138cc5824b396b1af1a2aed))
+* **api:** revoke lifetime licenses only on a full refund ([07c45bb](https://github.com/RepliMap/replimap-mono/commit/07c45bb2d75bfeabd539290d9e7c4356b5565fb8))
+* **api:** revoke only the disputed license and handle dispute closure ([a084ebb](https://github.com/RepliMap/replimap-mono/commit/a084ebbd9f36e6c43f29d9f570311592ab982d4b))
+* **api:** stop treating a license as active 7 days after it entered past_due ([908a702](https://github.com/RepliMap/replimap-mono/commit/908a7023edf730746b5db6966a24ea3a229712f2))
+* **api:** time out Stripe/Clerk calls and cache Clerk JWKS ([0ec282a](https://github.com/RepliMap/replimap-mono/commit/0ec282ac774d53c91e261c87fdac84605d4fd800))
+
 ## [1.5.0](https://github.com/RepliMap/replimap-mono/compare/replimap-api-v1.4.1...replimap-api-v1.5.0) (2026-10-01)
 
 
