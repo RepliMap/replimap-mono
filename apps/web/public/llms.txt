@@ -1,0 +1,27 @@
+# RepliMap
+
+> RepliMap is a Python command-line tool that scans an existing AWS account read-only and generates Terraform resource files plus import blocks for 39 resource types (12 more appear in the dependency graph only). It resolves references between resources, cleans the output so `terraform plan` is quiet, and reports IaC coverage against existing state. It runs locally and sends none of your AWS data anywhere. AWS only; it does not cover every AWS service. On one real account, a plan-only run of the generated Terraform showed 2,523 import / 0 add / 0 destroy / 0 replace. Free plan: everything except whole-account import blocks (free for one VPC via `codify --vpc`), audit report files, `deps`, and CI gating on audit.
+
+## Install
+
+- `pipx install replimap` (Python 3.11+)
+- `replimap -p <profile> -r <region> scan`
+- `replimap -p <profile> -r <region> codify --vpc <vpc-id>`
+
+## Docs
+
+- [Installation](https://www.replimap.com/docs/installation)
+- [Quick start](https://www.replimap.com/docs/quick-start)
+- [CLI reference](https://www.replimap.com/docs/cli-reference)
+- [IAM policy](https://www.replimap.com/docs/iam-policy)
+- [CI and agents](https://www.replimap.com/docs/ci-and-agents)
+- [Changelog](https://www.replimap.com/docs/changelog)
+
+## Policies and plans
+
+- [Pricing](https://www.replimap.com/pricing)
+- [What RepliMap talks to (security)](https://www.replimap.com/security)
+
+## Comparisons
+
+- [Terraformer is archived: what to use for AWS now](https://www.replimap.com/alternatives/terraformer)

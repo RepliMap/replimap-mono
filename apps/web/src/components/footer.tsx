@@ -13,6 +13,7 @@ const footerLinks: Record<string, FooterLink[]> = {
     { label: "Documentation", href: "/docs" },
     { label: "Demo", href: "/demo" },
     { label: "What RepliMap talks to", href: "/security" },
+    { label: "Terraformer alternative", href: "/alternatives/terraformer" },
     { label: "GitHub", href: "https://github.com/RepliMap/replimap-community", external: true },
   ],
   company: [
