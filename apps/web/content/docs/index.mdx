@@ -89,7 +89,7 @@ stay in the scan graph, and `--coverage-state` reports them as auto-created
 rather than actionable. AWS-reserved `aws:` tags are never written to the
 generated Terraform.
 
-39 codified resource types plus 12 graph-only types:
+41 codified resource types plus 12 graph-only types:
 
 | Category | Resources |
 |----------|-----------|
@@ -98,7 +98,7 @@ generated Terraform.
 | **Database** | RDS Instance, Aurora Cluster (+ Cluster Instance), DB Subnet Group, DB Parameter Group, ElastiCache Cluster, ElastiCache Subnet Group, DynamoDB Table |
 | **Storage** | S3 Bucket, S3 Bucket Policy, EBS Volume |
 | **Messaging & Monitoring** | SQS Queue, SNS Topic, CloudWatch Log Group, CloudWatch Metric Alarm |
-| **IAM** | IAM Role, IAM Instance Profile |
+| **IAM** | IAM Role (+ managed policy attachments, inline role policies), IAM Instance Profile |
 | **DNS, CDN & Certificates** | Route53 Hosted Zone, Route53 Record (incl. alias, weighted and latency records), ACM Certificate, CloudFront Distribution |
 | **Containers** (ECS / ECR) | ECS Cluster, ECR Repository; **graph only:** ECS Service, ECS Task Definition (environment variable values are never stored) |
 | **Serverless** | Lambda Event Source Mapping; **graph only:** Lambda Function (no code download; environment variable values are never stored) |
