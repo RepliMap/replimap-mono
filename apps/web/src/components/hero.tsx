@@ -233,7 +233,7 @@ export function Hero() {
           <div className="hidden md:block w-px h-4 bg-border" />
           <div className="flex items-center gap-2">
             <span className="text-emerald-400 font-bold text-lg">50+</span>
-            <span>resource types (39 generated as Terraform, 12 graph-only)</span>
+            <span>resource types (41 generated as Terraform, 12 graph-only)</span>
           </div>
           <div className="hidden md:block w-px h-4 bg-border" />
           <Link

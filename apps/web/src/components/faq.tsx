@@ -19,7 +19,7 @@ const faqs = [
   {
     question: "What AWS services are supported?",
     answer:
-      "RepliMap scans 50+ AWS resource types (39 generated as Terraform, 12 graph-only) across VPC, EC2, RDS, ElastiCache, DynamoDB, S3, IAM, ELB/ALB, Auto Scaling, Route53, ACM, CloudFront, ECS/ECR, API Gateway, Lambda, Secrets Manager, SSM, KMS, SQS, SNS, CloudWatch and more. Not yet supported: EKS, EFS, CloudTrail and VPC Flow Logs. New types are added based on what real scans encounter.",
+      "RepliMap scans 50+ AWS resource types (41 generated as Terraform, 12 graph-only) across VPC, EC2, RDS, ElastiCache, DynamoDB, S3, IAM, ELB/ALB, Auto Scaling, Route53, ACM, CloudFront, ECS/ECR, API Gateway, Lambda, Secrets Manager, SSM, KMS, SQS, SNS, CloudWatch and more. Not yet supported: EKS, EFS, CloudTrail and VPC Flow Logs. New types are added based on what real scans encounter.",
   },
   {
     question: "Can I upgrade or downgrade my plan?",

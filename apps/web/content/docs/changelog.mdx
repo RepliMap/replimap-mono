@@ -9,6 +9,20 @@ The authoritative changelog lives on GitHub:
 **[replimap-community — CHANGELOG.md](https://github.com/RepliMap/replimap-community/blob/main/CHANGELOG.md)**.
 Version history is also visible on [PyPI](https://pypi.org/project/replimap/#history).
 
+## Recent highlights (v0.9.0)
+
+- `codify` now takes over an IAM role's permissions with the role: attached
+  managed policies and inline policies are generated and imported. 41 resource
+  types are generated as Terraform (was 39)
+- The scan role needs one more read-only action, `iam:GetRolePolicy`; see the
+  [IAM policy](/docs/iam-policy). Without it, roles with inline policies are
+  reported as a partial scan
+- A tag read that fails (throttling, missing permission) no longer produces a
+  resource with no tags. It is reported, and that resource's tags are left
+  unmanaged in the generated Terraform
+- Checked before release on a real AWS account, plan only: 2,989 import /
+  0 add / 0 destroy / 0 replace
+
 ## Recent highlights (v0.8.0)
 
 - `replimap license refresh` re-validates your license after a subscription

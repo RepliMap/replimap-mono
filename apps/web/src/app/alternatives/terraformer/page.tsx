@@ -44,7 +44,7 @@ const ROWS: [string, string, string][] = [
   ["References between resources", "Not resolved for you", "Resolved"],
   ["Output cleaned for a quiet plan", "Generated configuration for complex resources needs manual cleanup", "Yes. On one real account, a plan-only run showed 2,523 import / 0 add / 0 destroy / 0 replace"],
   ["Coverage against existing state", "No", "Yes (IaC coverage report)"],
-  ["AWS services covered", "Depends on the provider, per resource type", "39 resource types generated, 12 more in the dependency graph only. Not every AWS service"],
+  ["AWS services covered", "Depends on the provider, per resource type", "41 resource types generated, 12 more in the dependency graph only. Not every AWS service"],
   ["Other clouds", "Yes, wherever a provider supports it", "No. AWS only"],
   ["Price", "Free, first-party", "Free plan; Pro adds whole-account import blocks. See pricing"],
   ["Runs locally", "Yes", "Yes. No data sent anywhere"],
@@ -91,7 +91,7 @@ export default function TerraformerAlternativePage() {
             <h3 className="text-lg font-semibold text-foreground mb-2 mt-6">RepliMap</h3>
             <p className={P}>
               RepliMap is a Python CLI that scans an existing AWS account read-only and generates
-              Terraform resource files plus import blocks for 39 resource types (12 more appear in the
+              Terraform resource files plus import blocks for 41 resource types (12 more appear in the
               dependency graph only). It resolves references between resources, cleans the output so{" "}
               <Code>terraform plan</Code> is quiet, and reports IaC coverage against your existing
               state. It runs locally and sends none of your AWS data anywhere; see{" "}
