@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { Header } from "@/components/header"
 import { Pricing } from "@/components/pricing"
+import { FreePlanTable } from "@/components/free-plan-table"
 import { FAQ } from "@/components/faq"
 import { Footer } from "@/components/footer"
 
@@ -17,6 +18,7 @@ export default function PricingPage() {
       <Header />
       <h1 className="sr-only">RepliMap Pricing</h1>
       <Pricing />
+      <FreePlanTable />
       <FAQ />
       <Footer />
     </main>
