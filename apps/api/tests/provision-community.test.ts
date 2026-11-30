@@ -340,6 +340,42 @@ describe('self-service provisioning (authenticated)', () => {
     expect(await licenseCount()).toBe(1);
   });
 
+  it('prefers an older active paid license over a newer revoked one', async () => {
+    const paidKey = await seedPaidLicense(USER_EMAIL, 'active');
+    const db = createDb(env.DB);
+    const user = await findOrCreateUser(db, USER_EMAIL);
+    await createLicense(db, {
+      userId: user.id,
+      licenseKey: generateLicenseKey(),
+      plan: 'team',
+      stripeSubscriptionId: 'sub_seed_02',
+    });
+    // Make the revoked license strictly newer.
+    await env.DB.prepare(
+      "UPDATE licenses SET status = 'revoked', created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+1 minute') WHERE stripe_subscription_id = 'sub_seed_02'"
+    ).run();
+    const token = await clerk.mintToken({ userId: USER_ID, email: USER_EMAIL });
+
+    const res = await provision({ token });
+    const body = (await res.json()) as { license_key: string; status: string };
+    expect(body.license_key).toBe(paidKey);
+    expect(body.status).toBe('active');
+  });
+
+  it('prefers an active paid license over a newer active community one', async () => {
+    const paidKey = await seedPaidLicense(USER_EMAIL, 'active');
+    const db = createDb(env.DB);
+    const user = await findOrCreateUser(db, USER_EMAIL);
+    await createLicense(db, { userId: user.id, licenseKey: generateLicenseKey(), plan: 'community', planType: 'free' });
+    await env.DB.prepare(
+      "UPDATE licenses SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+1 minute') WHERE plan = 'community'"
+    ).run();
+    const token = await clerk.mintToken({ userId: USER_ID, email: USER_EMAIL });
+
+    const body = (await (await provision({ token })).json()) as { license_key: string };
+    expect(body.license_key).toBe(paidKey);
+  });
+
   it('allows a fresh community license once the previous license is fully expired', async () => {
     await seedPaidLicense(USER_EMAIL, 'expired');
     const token = await clerk.mintToken({ userId: USER_ID, email: USER_EMAIL });
