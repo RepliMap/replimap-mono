@@ -369,6 +369,7 @@ async function checkLicenseStatus(
     license_id: string;
     status: string;
     current_period_end: string | null;
+    past_due_since: string | null;
   }
 ): Promise<void> {
   // Check if expired
@@ -381,9 +382,12 @@ async function checkLicenseStatus(
     throw Errors.licenseRevoked();
   }
 
-  // Past due: Stripe is still retrying the payment. Allow until 7 days after
-  // the period end (same grace as an active license), then reject.
+  // Past due: Stripe is still retrying the payment. Allow at most 7 days
+  // after entering past_due, and never past 7 days after the period end.
   if (license.status === 'past_due') {
+    if (license.past_due_since && isPast(addDaysISO(license.past_due_since, PERIOD_END_GRACE_DAYS))) {
+      throw Errors.licensePastDue();
+    }
     if (license.current_period_end && !isPast(addDaysISO(license.current_period_end, PERIOD_END_GRACE_DAYS))) {
       return;
     }

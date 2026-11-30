@@ -831,6 +831,23 @@ describe('customer.subscription.updated', () => {
     expect(licenses[0].status).toBe('past_due');
   });
 
+  it('stamps past_due_since on entering past_due, keeps it on repeats, clears it on recovery', async () => {
+    await seedSubscriptionLicense();
+    const since = async () =>
+      (await rows<{ past_due_since: string | null }>('SELECT past_due_since FROM licenses'))[0].past_due_since;
+
+    await deliver(subscriptionEvent('customer.subscription.updated', { status: 'past_due' }));
+    const first = await since();
+    expect(first).not.toBeNull();
+
+    await env.DB.prepare(`UPDATE licenses SET past_due_since = '2026-01-01T00:00:00.000Z'`).run();
+    await deliver(subscriptionEvent('customer.subscription.updated', { status: 'past_due' }));
+    expect(await since()).toBe('2026-01-01T00:00:00.000Z');
+
+    await deliver(subscriptionEvent('customer.subscription.updated', { status: 'active' }));
+    expect(await since()).toBeNull();
+  });
+
   it('P1-5 regression: survives an update event with missing period fields and still applies the plan change', async () => {
     await seedSubscriptionLicense();
 

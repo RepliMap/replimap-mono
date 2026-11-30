@@ -221,6 +221,8 @@ export const licenses = sqliteTable("licenses", {
     lastPaidInvoiceId: text("last_paid_invoice_id"),
     // Stripe subscription.cancel_at_period_end (null for non-subscription licenses)
     cancelAtPeriodEnd: integer("cancel_at_period_end", { mode: "boolean" }),
+    // When the license entered past_due (null otherwise)
+    pastDueSince: text("past_due_since"),
 
     // Timestamps
     createdAt: text("created_at")

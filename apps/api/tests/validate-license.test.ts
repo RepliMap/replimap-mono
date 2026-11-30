@@ -518,13 +518,15 @@ describe('POST /v1/license/validate', () => {
 
   describe('past_due grace period', () => {
     const DAY = 86_400_000;
-    function pastDueLicense(periodEndOffsetMs: number) {
+    function pastDueLicense(periodEndOffsetMs: number, pastDueSinceOffsetMs?: number) {
       return {
         license_id: mockLicense.id,
         license_key: mockLicense.license_key,
         plan: 'pro',
         status: 'past_due',
         current_period_end: new Date(Date.now() + periodEndOffsetMs).toISOString(),
+        past_due_since:
+          pastDueSinceOffsetMs === undefined ? null : new Date(Date.now() + pastDueSinceOffsetMs).toISOString(),
         machine_is_active: 1,
         machine_last_seen: new Date().toISOString(),
         active_machines: 1,
@@ -556,6 +558,21 @@ describe('POST /v1/license/validate', () => {
       const data = await parseResponse<ErrorResponse>(response);
       expect(response.status).toBe(403);
       expect(data.error_code).toBe('LICENSE_PAST_DUE');
+    });
+
+    it('rejects past_due entered more than 7 days ago even when the period end is far off', async () => {
+      vi.mocked(db.getLicenseForValidation).mockResolvedValue(pastDueLicense(25 * DAY, -8 * DAY));
+      const response = await validate();
+      const data = await parseResponse<ErrorResponse>(response);
+      expect(response.status).toBe(403);
+      expect(data.error_code).toBe('LICENSE_PAST_DUE');
+    });
+
+    it('allows past_due entered less than 7 days ago', async () => {
+      vi.mocked(db.getLicenseForValidation).mockResolvedValue(pastDueLicense(25 * DAY, -6 * DAY));
+      const response = await validate();
+      expect(response.status).toBe(200);
+      expect((await parseResponse<ValidateLicenseResponse>(response)).status).toBe('past_due');
     });
   });
 
