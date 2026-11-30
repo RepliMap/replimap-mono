@@ -718,21 +718,24 @@ export async function wipeAllDevices(
 }
 
 /**
- * Deactivate all devices for a license (soft wipe).
+ * Deactivate the active devices beyond `keep`, keeping the most recently seen
+ * ones. keep = -1 (unlimited) deactivates nothing. Returns the number deactivated.
  */
-export async function deactivateAllDevices(
+export async function deactivateExcessDevices(
   db: DrizzleDb,
-  licenseId: string
+  licenseId: string,
+  keep: number
 ): Promise<number> {
-  const result = await db
-    .update(schema.licenseMachines)
-    .set({ isActive: false })
-    .where(
-      and(
-        eq(schema.licenseMachines.licenseId, licenseId),
-        eq(schema.licenseMachines.isActive, true)
-      )
-    );
+  if (keep === -1) return 0;
+  const result = await db.run(sql`
+    UPDATE license_machines SET is_active = 0
+    WHERE license_id = ${licenseId} AND is_active = 1 AND id NOT IN (
+      SELECT id FROM license_machines
+      WHERE license_id = ${licenseId} AND is_active = 1
+      ORDER BY last_seen_at DESC, id
+      LIMIT ${keep}
+    )
+  `);
 
   return result.meta?.changes ?? 0;
 }
