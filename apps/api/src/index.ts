@@ -54,7 +54,12 @@ import { runRetention } from './lib/retention';
 function getCorsHeaders(env: Env, origin: string | null): Record<string, string> {
   const allowedOrigin = env.CORS_ORIGIN || '*';
 
-  // In production, check if origin is allowed
+  // Fail closed in production: never answer with a wildcard there (local dev keeps '*').
+  if (allowedOrigin === '*' && env.ENVIRONMENT === 'production') {
+    return {};
+  }
+
+  // Check if origin is allowed, check if origin is allowed
   if (allowedOrigin !== '*' && origin) {
     const allowedOrigins = allowedOrigin.split(',').map((o) => o.trim());
     if (!allowedOrigins.includes(origin)) {
