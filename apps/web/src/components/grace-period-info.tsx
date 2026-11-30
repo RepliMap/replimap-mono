@@ -51,7 +51,7 @@ export function GracePeriodInfo({ graceDays, plan }: GracePeriodInfoProps) {
           Your license works offline until the paid period ends plus{' '}
           <span className="font-semibold">{graceDays} days</span>. After each
           renewal, run <code>replimap license refresh</code> once while online
-          (CLI 0.8.0 and later; until then, run{' '}
+          (CLI 0.8.0 and later; on older versions, run{' '}
           <code>replimap license activate KEY</code> again).
         </p>
 
