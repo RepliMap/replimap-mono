@@ -501,11 +501,25 @@ async function handleMachineBinding(
       throw Errors.machineChangeLimitExceeded(nextMonthStartISO());
     }
 
-    // Re-activate using Drizzle
-    await db.run(sql`
+    // Re-activate; the limit is re-checked in the same statement, since
+    // parallel validations all passed the count above.
+    const result = await db.run(sql`
       UPDATE license_machines SET is_active = 1, last_seen_at = ${nowISO()}
-      WHERE license_id = ${licenseId} AND machine_id = ${machineId}
+      WHERE license_id = ${licenseId} AND machine_id = ${machineId} AND is_active = 0
+        AND (${machineLimit} = -1 OR (
+          SELECT COUNT(*) FROM license_machines
+          WHERE license_id = ${licenseId} AND is_active = 1
+        ) < ${machineLimit})
     `);
+    if ((result.meta?.changes ?? 0) === 0) {
+      // A concurrent request for this same machine re-activated it first.
+      const row = await db.get<{ is_active: number }>(sql`
+        SELECT is_active FROM license_machines
+        WHERE license_id = ${licenseId} AND machine_id = ${machineId}
+      `);
+      if (row?.is_active === 1) return;
+      throw await limitExceeded();
+    }
 
     await recordMachineChange(db, licenseId, machineId);
     return;
