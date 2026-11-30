@@ -4,7 +4,6 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { ArrowRight, BookOpen, Copy, Check } from "lucide-react"
 import { useState } from "react"
-import { freeSignupHref } from "@/lib/cta-links"
 
 export function CallToAction() {
   const [copied, setCopied] = useState(false)
@@ -31,8 +30,8 @@ export function CallToAction() {
             size="lg"
             className="bg-emerald-500 hover:bg-emerald-600 h-12 px-8"
           >
-            <Link href={freeSignupHref("footer_cta")}>
-              Get Started Free
+            <Link href="/docs/installation">
+              Install free
               <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
           </Button>

@@ -10,7 +10,7 @@ groups them:
 
 - **Core** — [`scan`](#scan), [`graph`](#graph), [`load`](#load), [`profiles`](#profiles)
 - **Infrastructure as Code** — [`codify`](#codify), [`remediate`](#remediate)
-- **Analysis** — [`analyze`](#analyze), [`deps`](#deps), [`drift`](#drift), [`validate`](#validate), `drift-offline`
+- **Analysis** — [`analyze`](#analyze), [`deps`](#deps), [`drift`](#drift), `drift-offline`
 - **Security & Compliance** — [`audit`](#audit), [`residency`](#residency), [`iam`](#iam), [`trust-center`](#trust-center)
 - **Configuration** — [`doctor`](#doctor), [`cache`](#cache), [`scan-cache`](#scan-cache), [`license`](#license), [`upgrade`](#upgrade), [`completion`](#completion)
 - **Help & Debugging** — [`explain`](#explain), [`errors`](#errors)
@@ -332,26 +332,6 @@ replimap drift-offline offline -p prod -s ./terraform.tfstate --sarif drift-resu
 # Compare the current cached scan against a previous one
 replimap drift-offline compare-scans -p prod --previous baseline.db
 ```
-
-### validate
-
-Checks infrastructure against topology constraints defined in a YAML file —
-security policies, tagging standards, architectural rules.
-
-```bash
-replimap validate --generate-defaults              # bootstrap constraints.yaml
-replimap validate -p prod -r us-east-1              # validate
-replimap validate -p prod -r us-east-1 --fail-on high  # CI/CD
-```
-
-#### Options
-
-| Option | Description |
-|--------|-------------|
-| `--config` | Path to constraints YAML file (default `constraints.yaml`) |
-| `--fail-on` | Fail on severity: `critical`, `high`, `medium`, `low`, `info` |
-| `--generate-defaults` | Generate a default constraints file |
-| `--output` | Output file for the validation report (JSON or Markdown) |
 
 ---
 

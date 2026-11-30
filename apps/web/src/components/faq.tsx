@@ -36,6 +36,11 @@ const faqs = [
     answer:
       "Yes, and it is free on every plan, including --fail-on-drift for CI. Attribute-level drift comparison is still experimental. What we ship and stand behind is IaC Coverage — telling you exactly which resources exist in no Terraform state at all, which is the question terraform plan structurally cannot answer.",
   },
+  {
+    question: "Is RepliMap a replacement for Vanta or Drata?",
+    answer:
+      "No. Those are compliance platforms covering policies, people, vendors and the auditor workflow. RepliMap looks only at your AWS account: it maps configuration findings to framework controls and writes an evidence report you can hand over. Teams use it before choosing a platform to see where their AWS account stands, or alongside one for accounts that are not in Terraform. The mapping is a starting point for your auditor, not an attestation.",
+  },
 ]
 
 export function FAQ() {
