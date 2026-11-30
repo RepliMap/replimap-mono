@@ -51,11 +51,19 @@ interface CreatePortalResponse {
 // Stripe API Helpers (using fetch instead of SDK for Workers compatibility)
 // ============================================================================
 
+/** Subscription statuses that block a second subscription checkout. */
+const LIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing', 'past_due', 'incomplete']);
+
+/** Repeat checkout requests inside this window reuse one Stripe session. */
+const CHECKOUT_IDEMPOTENCY_WINDOW_MS = 60_000;
+
 async function stripeRequest(
   env: Env,
   endpoint: string,
-  body: Record<string, string | number | boolean | undefined>
+  body: Record<string, string | number | boolean | undefined>,
+  options: { method?: 'GET' | 'POST'; idempotencyKey?: string } = {}
 ): Promise<Record<string, unknown>> {
+  const method = options.method ?? 'POST';
   // Filter out undefined values and convert to URL-encoded form data
   const formData = new URLSearchParams();
   for (const [key, value] of Object.entries(body)) {
@@ -66,13 +74,15 @@ async function stripeRequest(
 
   let response: Response;
   try {
-    response = await fetch(`https://api.stripe.com/v1/${endpoint}`, {
-      method: 'POST',
+    const query = method === 'GET' ? `?${formData.toString()}` : '';
+    response = await fetch(`https://api.stripe.com/v1/${endpoint}${query}`, {
+      method,
       headers: {
         'Authorization': `Bearer ${env.STRIPE_SECRET_KEY}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
+        ...(method === 'POST' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
       },
-      body: formData.toString(),
+      body: method === 'POST' ? formData.toString() : undefined,
       signal: AbortSignal.timeout(OUTBOUND_FETCH_TIMEOUT_MS),
     });
   } catch {
@@ -261,6 +271,22 @@ export async function handleCreateCheckout(
     }
     const customerId = existing?.customer_id || undefined;
 
+    // The license row only exists once the webhook lands, so a checkout opened
+    // before that is invisible above; ask Stripe for the customer's live ones.
+    if (customerId) {
+      const subscriptions = await stripeRequest(
+        env,
+        'subscriptions',
+        // No status filter: Stripe then returns every non-canceled subscription.
+        { customer: customerId, limit: 100 },
+        { method: 'GET' }
+      );
+      const list = (subscriptions.data ?? []) as Array<{ status?: string }>;
+      if (list.some((s) => LIVE_SUBSCRIPTION_STATUSES.has(s.status ?? ''))) {
+        throw Errors.subscriptionExists();
+      }
+    }
+
     const checkoutBody: Record<string, string | number | boolean | undefined> = {
       'mode': 'subscription',
       'payment_method_types[0]': 'card',
@@ -278,7 +304,17 @@ export async function handleCreateCheckout(
       'allow_promotion_codes': true,
     };
 
-    const session = await stripeRequest(env, 'checkout/sessions', checkoutBody);
+    // A double click inside the window gets the same session back from Stripe.
+    const idempotencyKey = [
+      'checkout',
+      identity.userId,
+      body.plan,
+      billingPeriod,
+      Math.floor(Date.now() / CHECKOUT_IDEMPOTENCY_WINDOW_MS),
+    ].join(':');
+    const session = await stripeRequest(env, 'checkout/sessions', checkoutBody, {
+      idempotencyKey,
+    });
 
     const response: CreateCheckoutResponse = {
       checkout_url: session.url as string,
