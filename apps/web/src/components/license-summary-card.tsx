@@ -79,7 +79,7 @@ export function LicenseSummaryCard({ license }: LicenseSummaryCardProps) {
           <p className="text-sm text-muted-foreground mt-1">
             {graceDays(license) > 0
               ? `${graceDays(license)} days offline grace`
-              : 'Requires internet connection'}
+              : 'No offline grace period'}
           </p>
         </CardContent>
       </Card>
