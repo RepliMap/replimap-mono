@@ -819,25 +819,6 @@ export async function getNonExpiredLicenseByUserEmail(
 }
 
 /**
- * Get the most recent lifetime license for a user.
- * Used for refund processing when charge.refunded doesn't include session ID.
- */
-export async function getLifetimeLicenseByUserId(
-  db: DrizzleDb,
-  userId: string
-): Promise<schema.License | null> {
-  const result = await db.query.licenses.findFirst({
-    where: and(
-      eq(schema.licenses.userId, userId),
-      eq(schema.licenses.planType, 'lifetime')
-    ),
-    orderBy: desc(schema.licenses.createdAt),
-  });
-
-  return result ?? null;
-}
-
-/**
  * Revoke a license (for refund handling).
  * Sets status to 'revoked' with reason and timestamp.
  */
@@ -857,6 +838,21 @@ export async function revokeLicense(
       updatedAt: now,
     })
     .where(eq(schema.licenses.id, licenseId));
+}
+
+/**
+ * Undo a revocation (a won chargeback). Only acts on a license that is still
+ * revoked; clears the revoke reason and timestamp.
+ */
+export async function restoreRevokedLicense(
+  db: DrizzleDb,
+  licenseId: string,
+  status: Exclude<schema.LicenseStatus, 'revoked'>
+): Promise<void> {
+  await db
+    .update(schema.licenses)
+    .set({ status, revokedAt: null, revokedReason: null, updatedAt: nowISO() })
+    .where(and(eq(schema.licenses.id, licenseId), eq(schema.licenses.status, 'revoked')));
 }
 
 /**

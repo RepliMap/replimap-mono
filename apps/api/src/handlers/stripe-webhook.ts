@@ -12,6 +12,7 @@
  *   checkout.session.completed (mode=payment) → Creates user + license immediately
  *   charge.refunded → Revokes lifetime license (full refunds only)
  *   charge.dispute.created → Revokes the disputed license + ops alert
+ *   charge.dispute.closed → Restores it when the dispute is won
  */
 
 import type { Env } from '../types/env';
@@ -25,17 +26,17 @@ import {
   createLicense,
   getLicenseBySubscriptionId,
   getLicenseBySessionId,
-  getLifetimeLicenseByUserId,
   updateLicensePlan,
   updateLicenseStatus,
   revokeLicense,
+  restoreRevokedLicense,
   cancelLicense,
   isEventProcessed,
   markEventProcessed,
   deactivateAllDevices,
 } from '../lib/db';
 import { licenses, type License } from '../db/schema';
-import { eq, and, desc, isNotNull } from 'drizzle-orm';
+import { eq, and, like } from 'drizzle-orm';
 import { sendOpsAlert } from '../lib/alerts';
 import { sendLicenseKeyEmail } from '../lib/email';
 
@@ -49,7 +50,8 @@ type StripeEventType =
   | 'invoice.paid'
   | 'invoice.payment_failed'
   | 'charge.refunded'
-  | 'charge.dispute.created';
+  | 'charge.dispute.created'
+  | 'charge.dispute.closed';
 
 interface StripeEvent {
   id: string;
@@ -1056,23 +1058,43 @@ interface StripeDispute {
   amount?: number;
   currency?: string;
   reason?: string;
+  // needs_response, under_review, won, lost, or warning_* for inquiries.
+  status?: string;
+}
+
+const DISPUTE_PREVIOUS_STATUS = /previous_status=(active|canceled|expired|past_due)\b/;
+
+function disputeInfo(dispute: StripeDispute, customer?: string | null): string {
+  return (
+    `dispute=${dispute.id}, charge=${dispute.charge}, customer=${customer ?? 'unknown'}, ` +
+    `amount=${dispute.amount ?? 'unknown'} ${dispute.currency ?? ''} (minor units), ` +
+    `reason=${dispute.reason ?? 'unknown'}, status=${dispute.status ?? 'unknown'}`
+  );
 }
 
 /**
  * Handle charge.dispute.created (chargeback): revoke the license the
  * disputed charge paid for — lifetime or subscription — and alert ops.
  *
- * Resolution mirrors charge.refunded: payment_intent → checkout session →
- * license; otherwise the charge's customer → most recent lifetime license,
- * else most recent subscription license. The dispute object carries no
- * customer, so the charge is fetched from Stripe for it. An unresolvable
- * dispute is alerted and acknowledged (a retry would not add information).
+ * Resolution is the same as charge.refunded (resolveLicenseByPaymentIntent);
+ * the charge is fetched from Stripe for its customer (alert context) and as a
+ * payment_intent fallback. Inquiries (warning_* statuses) are not chargebacks
+ * and only alert. An unresolvable dispute is alerted and acknowledged (a
+ * retry would not add information). The revoke reason records the previous
+ * status so charge.dispute.closed (won) can restore it.
  */
 async function handleDisputeCreated(
   db: DrizzleDb,
   dispute: StripeDispute,
   env: Env
 ): Promise<void> {
+  if (dispute.status?.startsWith('warning_')) {
+    const detail = `Dispute inquiry opened; license NOT changed. ${disputeInfo(dispute)}. Respond in the Stripe dashboard.`;
+    console.warn(`[Stripe][DISPUTE_INQUIRY] ${detail}`);
+    await sendOpsAlert(env, 'Stripe DISPUTE_INQUIRY', detail);
+    return;
+  }
+
   let customer: string | null = null;
   let paymentIntent = dispute.payment_intent ?? null;
   try {
@@ -1097,30 +1119,13 @@ async function handleDisputeCreated(
     );
   }
 
-  let license: License | null | undefined;
-  if (paymentIntent) {
-    const sessionId = await findSessionIdByPaymentIntent(env, paymentIntent);
-    if (sessionId) license = await getLicenseBySessionId(db, sessionId);
-  }
-  if (!license && customer) {
-    const user = await getUserByStripeCustomerId(db, customer);
-    if (user) {
-      license =
-        (await getLifetimeLicenseByUserId(db, user.id)) ??
-        (await db.query.licenses.findFirst({
-          where: and(eq(licenses.userId, user.id), isNotNull(licenses.stripeSubscriptionId)),
-          orderBy: desc(licenses.createdAt),
-        }));
-    }
-  }
-
-  const disputeInfo =
-    `dispute=${dispute.id}, charge=${dispute.charge}, customer=${customer ?? 'unknown'}, ` +
-    `amount=${dispute.amount ?? 'unknown'} ${dispute.currency ?? ''} (minor units), ` +
-    `reason=${dispute.reason ?? 'unknown'}`;
+  const license = paymentIntent
+    ? await resolveLicenseByPaymentIntent(db, env, paymentIntent)
+    : null;
+  const info = disputeInfo(dispute, customer);
 
   if (!license) {
-    const detail = `Chargeback opened but NO license could be resolved — nothing revoked. ${disputeInfo}. Manual review required.`;
+    const detail = `Chargeback opened but NO license could be resolved — nothing revoked. ${info}. Manual review required.`;
     console.error(`[Stripe][DISPUTE] ${detail}`);
     await sendOpsAlert(env, 'Stripe DISPUTE', detail);
     return;
@@ -1128,16 +1133,74 @@ async function handleDisputeCreated(
 
   const previousStatus = license.status;
   if (previousStatus !== 'revoked') {
-    await revokeLicense(db, license.id, `Disputed: ${dispute.id} (charge_${dispute.charge})`);
+    await revokeLicense(
+      db,
+      license.id,
+      `Disputed: ${dispute.id} (charge_${dispute.charge}), previous_status=${previousStatus}`
+    );
   }
   const detail =
-    `Chargeback opened; license revoked. ${disputeInfo}, license=${license.id}, ` +
+    `Chargeback opened; license revoked. ${info}, license=${license.id}, ` +
     `plan=${license.plan}, plan_type=${license.planType}, previous_status=${previousStatus}, ` +
     `subscription=${license.stripeSubscriptionId ?? 'none'}` +
-    (license.stripeSubscriptionId ? ' (subscription is NOT canceled in Stripe — cancel it manually).' : '.') +
+    (license.stripeSubscriptionId
+      ? ' (the Stripe subscription is STILL BILLING; cancel it manually in the Stripe dashboard).'
+      : '.') +
     ` Respond to the dispute in the Stripe dashboard.`;
   console.warn(`[Stripe][DISPUTE] ${detail}`);
   await sendOpsAlert(env, 'Stripe DISPUTE', detail);
+}
+
+/**
+ * Handle charge.dispute.closed: `won` restores the license this dispute
+ * revoked to its previous status; `lost` keeps it revoked. Other outcomes
+ * (closed inquiries) change nothing. Only a license whose revoke reason names
+ * this dispute is touched, so refund/admin revocations are never undone.
+ */
+async function handleDisputeClosed(
+  db: DrizzleDb,
+  dispute: StripeDispute,
+  env: Env
+): Promise<void> {
+  if (dispute.status !== 'won' && dispute.status !== 'lost') {
+    console.log(`[Stripe] Dispute ${dispute.id} closed with status ${dispute.status ?? 'unknown'}; nothing to do`);
+    return;
+  }
+
+  const license = await db.query.licenses.findFirst({
+    where: and(
+      eq(licenses.status, 'revoked'),
+      like(licenses.revokedReason, `Disputed: ${dispute.id} %`)
+    ),
+  });
+  const info = disputeInfo(dispute);
+
+  if (!license) {
+    const detail = `Dispute closed (${dispute.status}) but no license revoked by it was found; nothing changed. ${info}.`;
+    console.warn(`[Stripe][DISPUTE_CLOSED] ${detail}`);
+    await sendOpsAlert(env, 'Stripe DISPUTE_CLOSED', detail);
+    return;
+  }
+
+  const previousStatus = DISPUTE_PREVIOUS_STATUS.exec(license.revokedReason ?? '')?.[1] as
+    | 'active' | 'canceled' | 'expired' | 'past_due' | undefined;
+
+  if (dispute.status === 'won' && previousStatus) {
+    await restoreRevokedLicense(db, license.id, previousStatus);
+  }
+
+  const outcome =
+    dispute.status === 'lost'
+      ? 'Dispute lost; license stays revoked.'
+      : previousStatus
+        ? `Dispute won; license restored to ${previousStatus}.`
+        : 'Dispute won but the previous status is unknown; license stays revoked, restore manually.';
+  const detail =
+    `${outcome} ${info}, license=${license.id}, plan=${license.plan}, ` +
+    `subscription=${license.stripeSubscriptionId ?? 'none'}` +
+    (license.stripeSubscriptionId ? ' (verify the subscription state in the Stripe dashboard).' : '.');
+  console.warn(`[Stripe][DISPUTE_CLOSED] ${detail}`);
+  await sendOpsAlert(env, 'Stripe DISPUTE_CLOSED', detail);
 }
 
 /**
@@ -1287,6 +1350,14 @@ export async function handleStripeWebhook(
 
       case 'charge.dispute.created':
         await handleDisputeCreated(
+          db,
+          event.data.object as unknown as StripeDispute,
+          env
+        );
+        break;
+
+      case 'charge.dispute.closed':
+        await handleDisputeClosed(
           db,
           event.data.object as unknown as StripeDispute,
           env

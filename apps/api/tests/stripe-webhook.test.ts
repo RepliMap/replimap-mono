@@ -1581,7 +1581,12 @@ describe('charge.dispute.created', () => {
   });
 
   /** Stub Stripe (charge + session lookups) and capture ops alerts. */
-  function stubStripe(opts: { sessionId?: string; customer?: string | null; chargeStatus?: number }) {
+  function stubStripe(opts: {
+    sessionId?: string;
+    invoiceSubscription?: string;
+    customer?: string | null;
+    chargeStatus?: number;
+  }) {
     const alerts: string[] = [];
     vi.stubGlobal(
       'fetch',
@@ -1600,6 +1605,16 @@ describe('charge.dispute.created', () => {
         if (u.startsWith('https://api.stripe.com/v1/checkout/sessions')) {
           return new Response(
             JSON.stringify({ data: opts.sessionId ? [{ id: opts.sessionId }] : [] }),
+            { status: 200 }
+          );
+        }
+        if (u.startsWith('https://api.stripe.com/v1/invoice_payments')) {
+          return new Response(
+            JSON.stringify({
+              data: opts.invoiceSubscription
+                ? [{ invoice: { id: 'in_test_Invoice01', parent: { subscription_details: { subscription: opts.invoiceSubscription } } } }]
+                : [],
+            }),
             { status: 200 }
           );
         }
@@ -1631,19 +1646,125 @@ describe('charge.dispute.created', () => {
     expect(alerts[0]).not.toContain(license.license_key);
   });
 
-  it('revokes a subscription license resolved via the charge customer', async () => {
+  const seedLifetime = () =>
+    deliver(
+      checkoutCompletedEvent({
+        mode: 'payment',
+        subscription: null,
+        metadata: { plan: 'pro', billing_period: 'lifetime' },
+      })
+    );
+
+  it('revokes only the disputed subscription license (not a lifetime one) and says it is still billing', async () => {
+    // Arrange: same customer owns a lifetime license and a subscription; the
+    // disputed charge is a subscription invoice.
+    await seedLifetime();
     await seedSubscriptionLicense();
+    const alerts = stubStripe({ customer: CUSTOMER, invoiceSubscription: SUBSCRIPTION });
+
+    // Act
+    const res = await handleStripeWebhook(await signedWebhookRequest(disputeEvent()), alertingEnv());
+
+    // Assert
+    expect(res.status).toBe(200);
+    const byKind = Object.fromEntries((await licenseRows()).map((l) => [l.plan_type, l]));
+    expect(byKind['lifetime'].status).toBe('active');
+    expect(byKind['monthly'].status).toBe('revoked');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toContain(SUBSCRIPTION);
+    expect(alerts[0]).toContain('STILL BILLING');
+    expect(alerts[0]).toContain('cancel it manually');
+  });
+
+  it('does not fall back to the customer when the charge cannot be resolved', async () => {
+    await seedLifetime();
     const alerts = stubStripe({ customer: CUSTOMER });
 
+    const res = await handleStripeWebhook(await signedWebhookRequest(disputeEvent()), alertingEnv());
+
+    expect(res.status).toBe(200);
+    expect((await licenseRows())[0].status).toBe('active');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toContain('NO license');
+  });
+
+  it('inquiry (warning_needs_response) only alerts and changes nothing', async () => {
+    await seedLifetime();
+    const alerts = stubStripe({ sessionId: 'cs_test_Session01' });
+
     const res = await handleStripeWebhook(
-      await signedWebhookRequest(disputeEvent({ payment_intent: null })),
+      await signedWebhookRequest(disputeEvent({ status: 'warning_needs_response' })),
       alertingEnv()
     );
 
     expect(res.status).toBe(200);
-    expect((await licenseRows())[0].status).toBe('revoked');
+    expect((await licenseRows())[0].status).toBe('active');
     expect(alerts).toHaveLength(1);
-    expect(alerts[0]).toContain(SUBSCRIPTION);
+    expect(alerts[0]).toContain('DISPUTE_INQUIRY');
+  });
+
+  describe('charge.dispute.closed', () => {
+    const closedEvent = (status: string) => {
+      const e = disputeEvent({ status });
+      return { ...e, type: 'charge.dispute.closed' };
+    };
+
+    async function seedDisputedLifetime(): Promise<string[]> {
+      await seedLifetime();
+      const alerts = stubStripe({ sessionId: 'cs_test_Session01' });
+      await handleStripeWebhook(await signedWebhookRequest(disputeEvent()), alertingEnv());
+      expect((await licenseRows())[0].status).toBe('revoked');
+      return alerts;
+    }
+
+    it('won: restores the license to its previous status', async () => {
+      const alerts = await seedDisputedLifetime();
+
+      const res = await handleStripeWebhook(await signedWebhookRequest(closedEvent('won')), alertingEnv());
+
+      expect(res.status).toBe(200);
+      const [license] = await licenseRows();
+      expect(license.status).toBe('active');
+      expect(license.revoked_reason).toBeNull();
+      expect(alerts.at(-1)).toContain('restored to active');
+    });
+
+    it('won: restores a past_due subscription license to past_due', async () => {
+      await seedSubscriptionLicense();
+      await deliver(invoiceEvent('invoice.payment_failed'));
+      stubStripe({ invoiceSubscription: SUBSCRIPTION });
+      await handleStripeWebhook(await signedWebhookRequest(disputeEvent()), alertingEnv());
+      expect((await licenseRows())[0].status).toBe('revoked');
+
+      await handleStripeWebhook(await signedWebhookRequest(closedEvent('won')), alertingEnv());
+
+      expect((await licenseRows())[0].status).toBe('past_due');
+    });
+
+    it('lost: keeps the license revoked', async () => {
+      const alerts = await seedDisputedLifetime();
+
+      const res = await handleStripeWebhook(await signedWebhookRequest(closedEvent('lost')), alertingEnv());
+
+      expect(res.status).toBe(200);
+      expect((await licenseRows())[0].status).toBe('revoked');
+      expect(alerts.at(-1)).toContain('Dispute lost');
+    });
+
+    it('won: never restores a license revoked for another reason', async () => {
+      await seedLifetime();
+      await env.DB.prepare(
+        "UPDATE licenses SET status = 'revoked', revoked_reason = 'Refunded: charge_ch_x'"
+      ).run();
+      const alerts = stubStripe({});
+
+      const res = await handleStripeWebhook(await signedWebhookRequest(closedEvent('won')), alertingEnv());
+
+      expect(res.status).toBe(200);
+      expect((await licenseRows())[0].status).toBe('revoked');
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]).toContain('no license revoked by it');
+    });
   });
 
   it('unresolvable dispute: alerts, acks 200, marks processed, changes nothing', async () => {
