@@ -94,7 +94,7 @@ export default function TerraformerAlternativePage() {
               Terraform resource files plus import blocks for 39 resource types (12 more appear in the
               dependency graph only). It resolves references between resources, cleans the output so{" "}
               <Code>terraform plan</Code> is quiet, and reports IaC coverage against your existing
-              state. It runs locally and sends no data anywhere; see{" "}
+              state. It runs locally and sends none of your AWS data anywhere; see{" "}
               <Link href="/security" className={linkClass}>what RepliMap talks to</Link>. It does not
               cover every AWS service, and it supports AWS only.
             </p>
