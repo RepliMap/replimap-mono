@@ -300,6 +300,7 @@ export async function createLicense(
     stripeSessionId?: string;  // For lifetime idempotency
     currentPeriodStart?: string;
     currentPeriodEnd?: string;
+    cancelAtPeriodEnd?: boolean;
   }
 ): Promise<schema.License> {
   const id = generateId();
@@ -317,6 +318,7 @@ export async function createLicense(
     stripeSessionId: data.stripeSessionId ?? null,
     currentPeriodStart: data.currentPeriodStart ?? null,
     currentPeriodEnd: data.currentPeriodEnd ?? null,
+    cancelAtPeriodEnd: data.cancelAtPeriodEnd ?? null,
     createdAt: now,
     updatedAt: now,
   });
@@ -364,6 +366,8 @@ export async function updateLicensePlan(
     stripePriceId?: string;
     currentPeriodStart?: string;
     currentPeriodEnd?: string;
+    lastPaidInvoiceId?: string;
+    cancelAtPeriodEnd?: boolean;
   }
 ): Promise<void> {
   const updates: SQLiteUpdateSetSource<typeof schema.licenses> = { updatedAt: nowISO() };
@@ -374,6 +378,8 @@ export async function updateLicensePlan(
   if (data.stripePriceId) updates.stripePriceId = data.stripePriceId;
   if (data.currentPeriodStart) updates.currentPeriodStart = data.currentPeriodStart;
   if (data.currentPeriodEnd) updates.currentPeriodEnd = data.currentPeriodEnd;
+  if (data.lastPaidInvoiceId) updates.lastPaidInvoiceId = data.lastPaidInvoiceId;
+  if (data.cancelAtPeriodEnd !== undefined) updates.cancelAtPeriodEnd = data.cancelAtPeriodEnd;
 
   await db
     .update(schema.licenses)
@@ -872,7 +878,8 @@ export async function restoreRevokedLicense(
 export async function cancelLicense(
   db: DrizzleDb,
   licenseId: string,
-  periodEnd?: string // set when the subscription ended before its period end
+  periodEnd?: string, // set when the subscription ended before its period end
+  cancelAtPeriodEnd?: boolean
 ): Promise<void> {
   const now = nowISO();
 
@@ -883,6 +890,7 @@ export async function cancelLicense(
       canceledAt: now,
       updatedAt: now,
       ...(periodEnd ? { currentPeriodEnd: periodEnd } : {}),
+      ...(cancelAtPeriodEnd !== undefined ? { cancelAtPeriodEnd } : {}),
     })
     .where(and(eq(schema.licenses.id, licenseId), ne(schema.licenses.status, 'revoked')));
 }

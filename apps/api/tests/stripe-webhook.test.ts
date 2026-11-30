@@ -187,6 +187,8 @@ async function licenseRows() {
     current_period_start: string | null;
     current_period_end: string | null;
     revoked_reason: string | null;
+    last_paid_invoice_id: string | null;
+    cancel_at_period_end: number | null;
   }>('SELECT * FROM licenses');
 }
 
@@ -714,6 +716,19 @@ describe('customer.subscription.updated', () => {
     expect(license.status).toBe('active');
   });
 
+  it('stores cancel_at_period_end and clears it when the cancellation is undone', async () => {
+    await seedSubscriptionLicense();
+    expect((await licenseRows())[0].cancel_at_period_end).toBe(0);
+
+    await deliver(subscriptionEvent('customer.subscription.updated', { cancel_at_period_end: true }));
+    expect((await licenseRows())[0].cancel_at_period_end).toBe(1);
+
+    await deliver(subscriptionEvent('customer.subscription.updated', { cancel_at_period_end: false }));
+    const [license] = await licenseRows();
+    expect(license.cancel_at_period_end).toBe(0);
+    expect(license.status).toBe('active');
+  });
+
   it('falls back to the event payload (and logs) when the Stripe re-fetch throws', async () => {
     await seedSubscriptionLicense();
     vi.stubGlobal(
@@ -1229,6 +1244,19 @@ describe('invoice.payment_failed', () => {
     const [license] = await licenseRows();
     expect(license.status).toBe('active');
     expect(license.current_period_end).toBe(new Date(NEXT_END * 1000).toISOString());
+  });
+
+  it('ignores a failure delivered after invoice.paid for the same invoice', async () => {
+    await seedSubscriptionLicense();
+    // Same invoice and period: the older-period check alone cannot catch it.
+    expect((await deliver(invoiceEvent('invoice.paid'))).status).toBe(200);
+
+    const res = await deliver(invoiceEvent('invoice.payment_failed'));
+
+    expect(res.status).toBe(200);
+    const [license] = await licenseRows();
+    expect(license.status).toBe('active');
+    expect(license.last_paid_invoice_id).toBe('in_test_Invoice01');
   });
 });
 

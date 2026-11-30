@@ -586,6 +586,7 @@ async function handleSubscriptionCreated(
       stripePriceId: priceId,
       currentPeriodStart: periodStart,
       currentPeriodEnd: periodEnd,
+      cancelAtPeriodEnd: subscription.cancel_at_period_end,
     });
 
     console.log(`[Stripe] Created license for subscription ${subscription.id}`);
@@ -729,6 +730,7 @@ async function handleSubscriptionUpdated(
     stripePriceId: priceId,
     currentPeriodStart: period.startISO ?? undefined,
     currentPeriodEnd: period.endISO ?? undefined,
+    cancelAtPeriodEnd: subscription.cancel_at_period_end,
   });
 }
 
@@ -758,7 +760,12 @@ async function handleSubscriptionDeleted(
     endedISO !== undefined &&
     (!license.currentPeriodEnd || new Date(endedISO) < new Date(license.currentPeriodEnd));
 
-  await cancelLicense(db, license.id, endsEarly ? endedISO : undefined);
+  await cancelLicense(
+    db,
+    license.id,
+    endsEarly ? endedISO : undefined,
+    subscription.cancel_at_period_end
+  );
   console.log(`[Stripe] License ${license.id} canceled${endsEarly ? ` (ended early at ${endedISO})` : ''}`);
 }
 
@@ -805,14 +812,18 @@ async function handleInvoicePaid(
 
   // Get period from invoice line items. Setting absolute values keeps this
   // idempotent — redelivery writes the same period, never extends it.
+  // lastPaidInvoiceId lets handlePaymentFailed drop a late failure for this invoice.
   const lineItem = invoice.lines.data[0];
-  if (lineItem) {
-    await updateLicensePlan(db, license.id, {
-      status: 'active',
-      currentPeriodStart: timestampToISO(lineItem.period.start),
-      currentPeriodEnd: timestampToISO(lineItem.period.end),
-    });
-  }
+  await updateLicensePlan(db, license.id, {
+    lastPaidInvoiceId: invoice.id,
+    ...(lineItem
+      ? {
+          status: 'active' as const,
+          currentPeriodStart: timestampToISO(lineItem.period.start),
+          currentPeriodEnd: timestampToISO(lineItem.period.end),
+        }
+      : {}),
+  });
   return { success: true };
 }
 
@@ -833,6 +844,15 @@ async function handlePaymentFailed(
   const license = await getLicenseBySubscriptionId(db, subscriptionId);
   if (!license) {
     console.error(`No license found for subscription ${subscriptionId}`);
+    return;
+  }
+
+  // Out-of-order delivery: a failure for an invoice that was already paid.
+  if (license.lastPaidInvoiceId && license.lastPaidInvoiceId === invoice.id) {
+    console.log(
+      `[Stripe] Ignoring payment failure for invoice ${invoice.id} ` +
+      `(already paid on license ${license.id})`
+    );
     return;
   }
 

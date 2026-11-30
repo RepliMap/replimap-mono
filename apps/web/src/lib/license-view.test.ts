@@ -73,6 +73,22 @@ describe('expiresAt — subscription period end vs lifetime "Never"', () => {
     });
   });
 
+  it('active subscription set to cancel at period end → "Ends", not "Renews"', () => {
+    expect(
+      expiresAt(
+        apiLicense({
+          status: 'active',
+          subscription: {
+            current_period_start: '2026-07-04T14:36:49.000Z',
+            current_period_end: '2026-08-04T14:36:49.000Z',
+            has_payment_method: true,
+            cancel_at_period_end: true,
+          },
+        })
+      )
+    ).toEqual({ label: 'Ends', date: '2026-08-04T14:36:49.000Z' });
+  });
+
   it('canceled subscription → "Ends" with the paid-through date', () => {
     expect(expiresAt(apiLicense({ status: 'canceled' }))).toEqual({
       label: 'Ends',

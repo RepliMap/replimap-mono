@@ -93,6 +93,7 @@ describe('User Self-Service Endpoints', () => {
           current_period_start: mockLicense.current_period_start,
           current_period_end: mockLicense.current_period_end,
           stripe_subscription_id: 'sub_123',
+          cancel_at_period_end: 1,
           created_at: mockLicense.created_at,
           active_machines: 2,
           active_aws_accounts: 1,
@@ -110,7 +111,10 @@ describe('User Self-Service Endpoints', () => {
       expect(data.status).toBe('active');
       expect(data.features).toBeDefined();
       expect(data.usage).toBeDefined();
-      expect(data.subscription).toBeDefined();
+      expect(data.subscription).toMatchObject({
+        has_payment_method: true,
+        cancel_at_period_end: true,
+      });
     });
   });
 
