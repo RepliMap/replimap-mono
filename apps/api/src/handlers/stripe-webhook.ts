@@ -818,7 +818,8 @@ async function handleInvoicePaid(
 
 /**
  * Handle invoice.payment_failed
- * Sets status to past_due
+ * Sets status to past_due, unless the invoice is older than the license's
+ * current (already paid) period.
  */
 async function handlePaymentFailed(
   db: DrizzleDb,
@@ -832,6 +833,21 @@ async function handlePaymentFailed(
   const license = await getLicenseBySubscriptionId(db, subscriptionId);
   if (!license) {
     console.error(`No license found for subscription ${subscriptionId}`);
+    return;
+  }
+
+  // Out-of-order delivery: a failure for an invoice whose period ends before
+  // the license's recorded period was superseded by a later invoice.paid.
+  const periodEnd = invoice.lines?.data?.[0]?.period?.end;
+  if (
+    typeof periodEnd === 'number' &&
+    license.currentPeriodEnd &&
+    periodEnd * 1000 < new Date(license.currentPeriodEnd).getTime()
+  ) {
+    console.log(
+      `[Stripe] Ignoring stale payment failure for invoice ${invoice.id} ` +
+      `(period ends before license ${license.id}'s current period)`
+    );
     return;
   }
 

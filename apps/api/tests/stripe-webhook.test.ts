@@ -1207,6 +1207,29 @@ describe('invoice.payment_failed', () => {
     const licenses = await licenseRows();
     expect(licenses[0].status).toBe('past_due');
   });
+
+  it('ignores a late failure for an invoice older than the last paid period', async () => {
+    await seedSubscriptionLicense();
+    const NEXT_END = PERIOD_END + 2_600_000;
+    // Renewal paid first...
+    await deliver(
+      invoiceEvent('invoice.paid', {
+        id: 'in_test_Invoice02',
+        lines: { data: [{ period: { start: PERIOD_END, end: NEXT_END } }] },
+      })
+    );
+    // ...then a delayed failure for the previous period's invoice arrives.
+    const res = await deliver(
+      invoiceEvent('invoice.payment_failed', {
+        lines: { data: [{ period: { start: PERIOD_START, end: PERIOD_END } }] },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const [license] = await licenseRows();
+    expect(license.status).toBe('active');
+    expect(license.current_period_end).toBe(new Date(NEXT_END * 1000).toISOString());
+  });
 });
 
 // ============================================================================
