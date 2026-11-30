@@ -52,6 +52,7 @@ export interface ValidateLicenseQueryResult {
   plan: 'free' | 'solo' | 'pro' | 'team';
   status: 'active' | 'canceled' | 'expired' | 'past_due' | 'revoked';
   current_period_end: string | null;
+  past_due_since: string | null;
   active_machines: number;
   monthly_changes: number;
   machine_is_active: number | null;
@@ -86,6 +87,7 @@ export async function getLicenseForValidation(
       l.plan,
       l.status,
       l.current_period_end,
+      l.past_due_since,
       -- Count active machines
       (SELECT COUNT(*) FROM license_machines lm
        WHERE lm.license_id = l.id AND lm.is_active = 1) as active_machines,
@@ -342,6 +344,13 @@ function statusUnlessRevoked(status: schema.LicenseStatus) {
   return sql<schema.LicenseStatus>`CASE WHEN ${schema.licenses.status} = 'revoked' THEN 'revoked' ELSE ${status} END`;
 }
 
+/** past_due_since for a status write: kept while past_due, set on entry, cleared otherwise. */
+function pastDueSinceFor(status: schema.LicenseStatus) {
+  return status === 'past_due'
+    ? sql<string>`COALESCE(${schema.licenses.pastDueSince}, ${nowISO()})`
+    : null;
+}
+
 export async function updateLicenseStatus(
   db: DrizzleDb,
   licenseId: string,
@@ -349,7 +358,7 @@ export async function updateLicenseStatus(
 ): Promise<void> {
   await db
     .update(schema.licenses)
-    .set({ status: statusUnlessRevoked(status), updatedAt: nowISO() })
+    .set({ status: statusUnlessRevoked(status), pastDueSince: pastDueSinceFor(status), updatedAt: nowISO() })
     .where(eq(schema.licenses.id, licenseId));
 }
 
@@ -374,7 +383,10 @@ export async function updateLicensePlan(
 
   if (data.plan) updates.plan = data.plan;
   if (data.planType) updates.planType = data.planType;
-  if (data.status) updates.status = statusUnlessRevoked(data.status);
+  if (data.status) {
+    updates.status = statusUnlessRevoked(data.status);
+    updates.pastDueSince = pastDueSinceFor(data.status);
+  }
   if (data.stripePriceId) updates.stripePriceId = data.stripePriceId;
   if (data.currentPeriodStart) updates.currentPeriodStart = data.currentPeriodStart;
   if (data.currentPeriodEnd) updates.currentPeriodEnd = data.currentPeriodEnd;
@@ -718,21 +730,24 @@ export async function wipeAllDevices(
 }
 
 /**
- * Deactivate all devices for a license (soft wipe).
+ * Deactivate the active devices beyond `keep`, keeping the most recently seen
+ * ones. keep = -1 (unlimited) deactivates nothing. Returns the number deactivated.
  */
-export async function deactivateAllDevices(
+export async function deactivateExcessDevices(
   db: DrizzleDb,
-  licenseId: string
+  licenseId: string,
+  keep: number
 ): Promise<number> {
-  const result = await db
-    .update(schema.licenseMachines)
-    .set({ isActive: false })
-    .where(
-      and(
-        eq(schema.licenseMachines.licenseId, licenseId),
-        eq(schema.licenseMachines.isActive, true)
-      )
-    );
+  if (keep === -1) return 0;
+  const result = await db.run(sql`
+    UPDATE license_machines SET is_active = 0
+    WHERE license_id = ${licenseId} AND is_active = 1 AND id NOT IN (
+      SELECT id FROM license_machines
+      WHERE license_id = ${licenseId} AND is_active = 1
+      ORDER BY last_seen_at DESC, id
+      LIMIT ${keep}
+    )
+  `);
 
   return result.meta?.changes ?? 0;
 }
@@ -867,7 +882,7 @@ export async function restoreRevokedLicense(
 ): Promise<void> {
   await db
     .update(schema.licenses)
-    .set({ status, revokedAt: null, revokedReason: null, updatedAt: nowISO() })
+    .set({ status, pastDueSince: pastDueSinceFor(status), revokedAt: null, revokedReason: null, updatedAt: nowISO() })
     .where(and(eq(schema.licenses.id, licenseId), eq(schema.licenses.status, 'revoked')));
 }
 
@@ -887,6 +902,7 @@ export async function cancelLicense(
     .update(schema.licenses)
     .set({
       status: 'canceled',
+      pastDueSince: null,
       canceledAt: now,
       updatedAt: now,
       ...(periodEnd ? { currentPeriodEnd: periodEnd } : {}),

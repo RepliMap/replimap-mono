@@ -774,7 +774,7 @@ describe('customer.subscription.updated', () => {
     expect(machines[0].is_active).toBe(1);
   });
 
-  it('downgrade team→pro deactivates all devices to re-enforce limits', async () => {
+  it('downgrade team→pro keeps the most recently seen devices up to the new limit', async () => {
     await deliver(checkoutCompletedEvent());
     await deliver(
       subscriptionEvent('customer.subscription.created', {
@@ -782,12 +782,15 @@ describe('customer.subscription.updated', () => {
       })
     );
     const [{ id: licenseId }] = await licenseRows();
-    await env.DB.prepare(
-      `INSERT INTO license_machines (id, license_id, machine_id, is_active, first_seen_at, last_seen_at)
-       VALUES ('m1', ?, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 1, datetime('now'), datetime('now'))`
-    )
-      .bind(licenseId)
-      .run();
+    // Pro allows 2 devices: m1 (seen longest ago) must go, m2/m3 stay.
+    for (const [id, daysAgo] of [['m1', 3], ['m2', 1], ['m3', 2]] as const) {
+      await env.DB.prepare(
+        `INSERT INTO license_machines (id, license_id, machine_id, is_active, first_seen_at, last_seen_at)
+         VALUES (?, ?, ?, 1, datetime('now'), datetime('now', ?))`
+      )
+        .bind(id, licenseId, id.padEnd(32, 'b'), `-${daysAgo} days`)
+        .run();
+    }
 
     const res = await deliver(
       subscriptionEvent('customer.subscription.updated', {
@@ -798,10 +801,14 @@ describe('customer.subscription.updated', () => {
 
     const licenses = await licenseRows();
     expect(licenses[0].plan).toBe('pro');
-    const machines = await rows<{ is_active: number }>(
-      'SELECT is_active FROM license_machines'
+    const machines = await rows<{ id: string; is_active: number }>(
+      'SELECT id, is_active FROM license_machines ORDER BY id'
     );
-    expect(machines[0].is_active).toBe(0);
+    expect(machines).toEqual([
+      { id: 'm1', is_active: 0 },
+      { id: 'm2', is_active: 1 },
+      { id: 'm3', is_active: 1 },
+    ]);
   });
 
   it('maps Stripe status unpaid to expired (not entitled)', async () => {
@@ -822,6 +829,23 @@ describe('customer.subscription.updated', () => {
 
     const licenses = await licenseRows();
     expect(licenses[0].status).toBe('past_due');
+  });
+
+  it('stamps past_due_since on entering past_due, keeps it on repeats, clears it on recovery', async () => {
+    await seedSubscriptionLicense();
+    const since = async () =>
+      (await rows<{ past_due_since: string | null }>('SELECT past_due_since FROM licenses'))[0].past_due_since;
+
+    await deliver(subscriptionEvent('customer.subscription.updated', { status: 'past_due' }));
+    const first = await since();
+    expect(first).not.toBeNull();
+
+    await env.DB.prepare(`UPDATE licenses SET past_due_since = '2026-01-01T00:00:00.000Z'`).run();
+    await deliver(subscriptionEvent('customer.subscription.updated', { status: 'past_due' }));
+    expect(await since()).toBe('2026-01-01T00:00:00.000Z');
+
+    await deliver(subscriptionEvent('customer.subscription.updated', { status: 'active' }));
+    expect(await since()).toBeNull();
   });
 
   it('P1-5 regression: survives an update event with missing period fields and still applies the plan change', async () => {

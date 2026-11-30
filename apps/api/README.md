@@ -288,7 +288,7 @@ The backend includes comprehensive security hardening:
 - **CI/CD Detection** - Separate device limits for CI/CD runners
 - **Abuse Detection** - Detect license sharing via device patterns
 - **JWT Lease Tokens** - Offline CLI operation (3-day validity)
-- **Plan Downgrade Handling** - Deactivate devices on tier downgrade
+- **Plan Downgrade Handling** - Deactivate devices beyond the new limit on tier downgrade
 - **Router-Level Admin Protection** - Defense in depth for `/v1/admin/*` endpoints
 
 ### Environment Variables

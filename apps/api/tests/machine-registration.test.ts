@@ -89,6 +89,42 @@ describe('atomic device activation', () => {
     expect(await activeCount(lic.id)).toBe(limit);
   });
 
+  it('parallel re-activations of deactivated machines cannot exceed the device limit', async () => {
+    const limit = PLAN_FEATURES.pro.machines;
+    const lic = await seed('pro');
+    await seedMachines(lic.id, limit - 1); // one slot left
+    const old = new Date(Date.now() - 10 * 86400_000).toISOString();
+    for (const c of ['a', 'b', 'c']) {
+      await env.DB.prepare(
+        `INSERT INTO license_machines (id, license_id, machine_id, is_active, first_seen_at, last_seen_at)
+         VALUES (?, ?, ?, 0, ?, ?)`
+      )
+        .bind(`x${c}`, lic.id, c.repeat(32), old, old)
+        .run();
+    }
+
+    const results = await Promise.all(['a', 'b', 'c'].map((c) => validate(c.repeat(32))));
+
+    expect(results.map((r) => r.status).sort()).toEqual([200, 403, 403]);
+    expect(await activeCount(lic.id)).toBe(limit);
+  });
+
+  it('the same deactivated machine re-activated twice in parallel succeeds both times', async () => {
+    const lic = await seed('pro');
+    const old = new Date(Date.now() - 10 * 86400_000).toISOString();
+    await env.DB.prepare(
+      `INSERT INTO license_machines (id, license_id, machine_id, is_active, first_seen_at, last_seen_at)
+       VALUES ('xf', ?, ?, 0, ?, ?)`
+    )
+      .bind(lic.id, 'f'.repeat(32), old, old)
+      .run();
+
+    const results = await Promise.all([validate('f'.repeat(32)), validate('f'.repeat(32))]);
+
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    expect(await activeCount(lic.id)).toBe(1);
+  });
+
   it('the same new machine validated twice in parallel succeeds both times (no 500)', async () => {
     const lic = await seed('pro');
     const results = await Promise.all([validate('d'.repeat(32)), validate('d'.repeat(32))]);

@@ -329,4 +329,19 @@ describe('license key transport', () => {
     expect(res.status).toBe(204);
     expect(res.headers.get('Access-Control-Allow-Headers')).toContain('X-License-Key');
   });
+
+  it('CORS fails closed in production when CORS_ORIGIN is unset', async () => {
+    const preflight = (e: Env) =>
+      worker.fetch(
+        new Request('https://api.test/v1/me/license', {
+          method: 'OPTIONS',
+          headers: { Origin: 'https://evil.example' },
+        }),
+        e
+      );
+    const prod = await preflight({ ...env, ENVIRONMENT: 'production', CORS_ORIGIN: undefined as unknown as string });
+    expect(prod.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    const dev = await preflight({ ...env, ENVIRONMENT: 'development', CORS_ORIGIN: undefined as unknown as string });
+    expect(dev.headers.get('Access-Control-Allow-Origin')).toBe('*');
+  });
 });

@@ -17,7 +17,7 @@
 
 import type { Env } from '../types/env';
 import { generateLicenseKey, timestampToISO, nowISO } from '../lib/license';
-import { getPlanFromPriceIdStrict, isPlanDowngrade, getStripePriceMapping, LIFETIME_EXPIRY, PLAN_RANK, OUTBOUND_FETCH_TIMEOUT_MS } from '../lib/constants';
+import { getPlanFromPriceIdStrict, isPlanDowngrade, getStripePriceMapping, LIFETIME_EXPIRY, PLAN_RANK, OUTBOUND_FETCH_TIMEOUT_MS, PLAN_FEATURES } from '../lib/constants';
 import {
   createDb,
   type DrizzleDb,
@@ -33,7 +33,7 @@ import {
   cancelLicense,
   isEventProcessed,
   markEventProcessed,
-  deactivateAllDevices,
+  deactivateExcessDevices,
 } from '../lib/db';
 import { licenses, type License } from '../db/schema';
 import { eq, and, isNotNull, like } from 'drizzle-orm';
@@ -638,9 +638,8 @@ async function fetchCurrentSubscription(
  * Handle customer.subscription.updated
  * Updates plan and/or status
  *
- * IMPORTANT: On plan downgrade, we deactivate all devices to force re-activation
- * under the new (lower) device limits. This prevents users from keeping more
- * devices than their new plan allows.
+ * IMPORTANT: On plan downgrade, active devices beyond the new plan's limit are
+ * deactivated (the most recently seen ones are kept).
  */
 async function handleSubscriptionUpdated(
   db: DrizzleDb,
@@ -706,16 +705,15 @@ async function handleSubscriptionUpdated(
   // ─────────────────────────────────────────────────────────────────────────
   // PLAN DOWNGRADE HANDLING
   // ─────────────────────────────────────────────────────────────────────────
-  // If user is downgrading (e.g., team → solo), deactivate all devices.
-  // This forces re-activation under new limits and prevents users from
-  // keeping more devices than their new plan allows.
+  // If user is downgrading (e.g., team → pro), keep the most recently seen
+  // devices up to the new plan's limit and deactivate only the excess.
   if (isPlanDowngrade(oldPlan, newPlan)) {
     console.log(
       `[Stripe] Plan downgrade detected: ${oldPlan} → ${newPlan} for license ${license.id}. ` +
-      `Deactivating all devices to enforce new limits.`
+      `Deactivating devices beyond the new limit.`
     );
 
-    const devicesDeactivated = await deactivateAllDevices(db, license.id);
+    const devicesDeactivated = await deactivateExcessDevices(db, license.id, PLAN_FEATURES[newPlan].machines);
     console.log(`[Stripe] Deactivated ${devicesDeactivated} devices for license ${license.id}`);
   }
 
