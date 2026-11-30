@@ -1214,6 +1214,10 @@ describe('invoice.payment_failed', () => {
 // ============================================================================
 
 describe('charge.refunded', () => {
+  const ALERT_URL = 'https://hooks.example.test/ops';
+  const alertingEnv = () =>
+    ({ ...env, OPS_ALERT_WEBHOOK: ALERT_URL }) as typeof env;
+
   const chargeEvent = (overrides: Record<string, unknown> = {}) => ({
     id: eventId(),
     type: 'charge.refunded',
@@ -1221,6 +1225,7 @@ describe('charge.refunded', () => {
       object: {
         id: 'ch_test_Charge01',
         customer: CUSTOMER,
+        payment_intent: 'pi_test_PI01',
         // Real charge.refunded events always carry these (full refund here).
         amount: 4900,
         amount_refunded: 4900,
@@ -1231,14 +1236,66 @@ describe('charge.refunded', () => {
     },
   });
 
-  it('revokes an active lifetime license and records the reason', async () => {
-    await deliver(
+  const seedLifetime = (sessionId = 'cs_test_Session01', plan = 'pro') =>
+    deliver(
       checkoutCompletedEvent({
+        id: sessionId,
         mode: 'payment',
         subscription: null,
-        metadata: { plan: 'pro', billing_period: 'lifetime' },
+        metadata: { plan, billing_period: 'lifetime' },
       })
     );
+
+  // Stripe stub: which checkout session / invoice subscription the charge's
+  // payment_intent resolves to. Ops alerts are captured.
+  let stripeSession: string | null;
+  let stripeInvoiceSubscription: string | null;
+  let alertBodies: string[];
+
+  beforeEach(() => {
+    stripeSession = null;
+    stripeInvoiceSubscription = null;
+    alertBodies = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const u = String(url);
+        if (u === ALERT_URL) {
+          alertBodies.push(String(init?.body ?? ''));
+          return new Response('ok', { status: 200 });
+        }
+        if (u.startsWith('https://api.stripe.com/v1/checkout/sessions?')) {
+          return new Response(
+            JSON.stringify({ data: stripeSession ? [{ id: stripeSession }] : [] }),
+            { status: 200 }
+          );
+        }
+        if (u.startsWith('https://api.stripe.com/v1/invoice_payments?')) {
+          const params = new URL(u).searchParams;
+          expect(params.get('payment[payment_intent]')).toBe('pi_test_PI01');
+          expect(params.get('expand[]')).toBe('data.invoice');
+          return new Response(
+            JSON.stringify({
+              data: stripeInvoiceSubscription
+                ? [{
+                    invoice: {
+                      id: 'in_test_Invoice01',
+                      parent: { subscription_details: { subscription: stripeInvoiceSubscription } },
+                    },
+                  }]
+                : [],
+            }),
+            { status: 200 }
+          );
+        }
+        throw new Error(`unexpected fetch ${u}`);
+      })
+    );
+  });
+
+  it('revokes an active lifetime license and records the reason', async () => {
+    await seedLifetime();
+    stripeSession = 'cs_test_Session01';
 
     const res = await deliver(chargeEvent());
     expect(res.status).toBe(200);
@@ -1254,13 +1311,7 @@ describe('charge.refunded', () => {
   // on dev 2026-07-04: refund re_3TpKfg… no-op'd with
   // "[Stripe] No customer on refunded charge".
   it('customer=null: resolves the license via payment_intent → checkout session and revokes it', async () => {
-    await deliver(
-      checkoutCompletedEvent({
-        mode: 'payment',
-        subscription: null,
-        metadata: { plan: 'pro', billing_period: 'lifetime' },
-      })
-    );
+    await seedLifetime();
 
     const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
       expect(String(input)).toBe(
@@ -1273,9 +1324,7 @@ describe('charge.refunded', () => {
     });
     vi.stubGlobal('fetch', fetchSpy);
 
-    const res = await deliver(
-      chargeEvent({ customer: null, payment_intent: 'pi_test_PI01' })
-    );
+    const res = await deliver(chargeEvent({ customer: null }));
     expect(res.status).toBe(200);
 
     const licenses = await licenseRows();
@@ -1285,37 +1334,12 @@ describe('charge.refunded', () => {
 
   it('with several lifetime licenses, payment_intent resolution revokes exactly the purchased one', async () => {
     // Two lifetime purchases on the same account, different sessions.
-    await deliver(
-      checkoutCompletedEvent({
-        mode: 'payment',
-        subscription: null,
-        metadata: { plan: 'pro', billing_period: 'lifetime' },
-      })
-    );
-    await deliver(
-      checkoutCompletedEvent({
-        id: 'cs_test_Session02',
-        mode: 'payment',
-        subscription: null,
-        metadata: { plan: 'team', billing_period: 'lifetime' },
-      })
-    );
+    await seedLifetime('cs_test_Session01', 'pro');
+    await seedLifetime('cs_test_Session02', 'team');
+    stripeSession = 'cs_test_Session01';
 
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () =>
-        new Response(JSON.stringify({ data: [{ id: 'cs_test_Session01' }] }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      )
-    );
-
-    // The refund is for the FIRST purchase. The customer heuristic
-    // ("most recent lifetime") would pick Session02's license — wrong.
-    const res = await deliver(
-      chargeEvent({ customer: CUSTOMER, payment_intent: 'pi_test_PI01' })
-    );
+    // The refund is for the FIRST purchase, not the most recent one.
+    const res = await deliver(chargeEvent());
     expect(res.status).toBe(200);
 
     const bySession = Object.fromEntries(
@@ -1327,6 +1351,7 @@ describe('charge.refunded', () => {
 
   it('leaves subscription licenses untouched (refund handled via subscription.deleted)', async () => {
     await seedSubscriptionLicense();
+    stripeInvoiceSubscription = SUBSCRIPTION;
 
     const res = await deliver(chargeEvent());
     expect(res.status).toBe(200);
@@ -1335,23 +1360,67 @@ describe('charge.refunded', () => {
     expect(licenses[0].status).toBe('active');
   });
 
-  describe('subscription refund ops alert', () => {
-    const ALERT_URL = 'https://hooks.example.test/ops';
-    const alertingEnv = () =>
-      ({ ...env, OPS_ALERT_WEBHOOK: ALERT_URL }) as typeof env;
+  it('refund of a subscription charge never revokes the same customer\'s lifetime license', async () => {
+    // Arrange: one lifetime purchase plus a subscription on the same customer.
+    // The refunded charge is a subscription invoice (no checkout session matches).
+    await seedLifetime();
+    await seedSubscriptionLicense();
+    stripeInvoiceSubscription = SUBSCRIPTION;
 
+    // Act
+    const res = await handleStripeWebhook(
+      await signedWebhookRequest(chargeEvent()),
+      alertingEnv()
+    );
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect((await licenseRows()).map((l) => l.status)).toEqual(['active', 'active']);
+    expect(alertBodies).toHaveLength(1);
+    expect(alertBodies[0]).toContain('SUBSCRIPTION_REFUND');
+    expect(alertBodies[0]).toContain(SUBSCRIPTION);
+  });
+
+  it('unresolvable refund changes nothing and alerts ops', async () => {
+    // Arrange: the customer owns a lifetime license, but the refunded charge
+    // resolves to neither a checkout session nor a subscription invoice.
+    await seedLifetime();
+    const before = await licenseRows();
+
+    // Act
+    const res = await handleStripeWebhook(
+      await signedWebhookRequest(chargeEvent()),
+      alertingEnv()
+    );
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(await licenseRows()).toEqual(before);
+    expect(alertBodies).toHaveLength(1);
+    expect(alertBodies[0]).toContain('REFUND_UNRESOLVED');
+    expect(alertBodies[0]).toContain('ch_test_Charge01');
+  });
+
+  it('a charge without payment_intent changes nothing and alerts ops', async () => {
+    await seedLifetime();
+
+    const res = await handleStripeWebhook(
+      await signedWebhookRequest(chargeEvent({ payment_intent: undefined })),
+      alertingEnv()
+    );
+
+    expect(res.status).toBe(200);
+    expect((await licenseRows())[0].status).toBe('active');
+    expect(alertBodies).toHaveLength(1);
+    expect(alertBodies[0]).toContain('REFUND_UNRESOLVED');
+  });
+
+  describe('subscription refund ops alert', () => {
     it('sends exactly one ops alert and leaves the license untouched', async () => {
       // Arrange
       await seedSubscriptionLicense();
+      stripeInvoiceSubscription = SUBSCRIPTION;
       const before = await licenseRows();
-      const alertBodies: string[] = [];
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-          if (String(url) === ALERT_URL) alertBodies.push(String(init?.body ?? ''));
-          return new Response('ok', { status: 200 });
-        })
-      );
 
       // Act
       const res = await handleStripeWebhook(
@@ -1379,14 +1448,7 @@ describe('charge.refunded', () => {
     it('labels a partial refund as PARTIAL', async () => {
       // Arrange
       await seedSubscriptionLicense();
-      const alertBodies: string[] = [];
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-          alertBodies.push(String(init?.body ?? ''));
-          return new Response('ok', { status: 200 });
-        })
-      );
+      stripeInvoiceSubscription = SUBSCRIPTION;
 
       // Act
       await handleStripeWebhook(
@@ -1403,15 +1465,8 @@ describe('charge.refunded', () => {
 
     it('does not alert for a lifetime refund and still revokes it', async () => {
       // Arrange
-      await deliver(
-        checkoutCompletedEvent({
-          mode: 'payment',
-          subscription: null,
-          metadata: { plan: 'pro', billing_period: 'lifetime' },
-        })
-      );
-      const fetchSpy = vi.fn(async () => new Response('ok', { status: 200 }));
-      vi.stubGlobal('fetch', fetchSpy);
+      await seedLifetime();
+      stripeSession = 'cs_test_Session01';
 
       // Act
       const res = await handleStripeWebhook(
@@ -1421,7 +1476,7 @@ describe('charge.refunded', () => {
 
       // Assert
       expect(res.status).toBe(200);
-      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(alertBodies).toHaveLength(0);
       expect((await licenseRows())[0].status).toBe('revoked');
     });
 
@@ -1448,32 +1503,15 @@ describe('charge.refunded', () => {
   });
 
   describe('partial refunds', () => {
-    const ALERT_URL = 'https://hooks.example.test/ops';
-    const seedLifetime = () =>
-      deliver(
-        checkoutCompletedEvent({
-          mode: 'payment',
-          subscription: null,
-          metadata: { plan: 'pro', billing_period: 'lifetime' },
-        })
-      );
-
     it('partial refund of a lifetime charge alerts ops and leaves the license active', async () => {
       await seedLifetime();
-      const alertBodies: string[] = [];
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-          if (String(url) === ALERT_URL) alertBodies.push(String(init?.body ?? ''));
-          return new Response('ok', { status: 200 });
-        })
-      );
+      stripeSession = 'cs_test_Session01';
 
       const res = await handleStripeWebhook(
         await signedWebhookRequest(
           chargeEvent({ amount: 19900, amount_refunded: 5000, refunded: false })
         ),
-        { ...env, OPS_ALERT_WEBHOOK: ALERT_URL } as typeof env
+        alertingEnv()
       );
 
       expect(res.status).toBe(200);
@@ -1483,19 +1521,13 @@ describe('charge.refunded', () => {
       expect(alertBodies[0]).toContain('ch_test_Charge01');
     });
 
-    it('partial refund resolved via payment_intent also leaves the license active', async () => {
+    it('partial refund resolved via payment_intent with customer=null also leaves the license active', async () => {
       await seedLifetime();
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async () =>
-          new Response(JSON.stringify({ data: [{ id: 'cs_test_Session01' }] }), { status: 200 })
-        )
-      );
+      stripeSession = 'cs_test_Session01';
 
       const res = await deliver(
         chargeEvent({
           customer: null,
-          payment_intent: 'pi_test_PI01',
           amount: 19900,
           amount_refunded: 100,
           refunded: false,
@@ -1508,6 +1540,7 @@ describe('charge.refunded', () => {
 
     it('full refund (amount_refunded >= amount) still revokes', async () => {
       await seedLifetime();
+      stripeSession = 'cs_test_Session01';
       const res = await deliver(
         chargeEvent({ amount: 19900, amount_refunded: 19900, refunded: true })
       );

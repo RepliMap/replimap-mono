@@ -871,13 +871,14 @@ async function handleCustomerDeleted(
 
 /**
  * Handle charge.refunded
- * Revokes lifetime licenses when payment is refunded.
+ * Revokes the lifetime license the refunded charge paid for (full refunds only).
  *
- * NOTE: Only lifetime licenses are revoked. Subscription licenses are never
- * touched here (revoking is an owner policy decision; normally Stripe sends
- * subscription.deleted when the subscription is canceled after a refund).
- * A refund on a subscription license only raises an ops alert, so a refund
- * without a cancellation does not go unnoticed.
+ * The license is resolved exactly from the charge's payment_intent (see
+ * resolveLicenseByPaymentIntent); there is no customer-based guess, so a
+ * refund can never touch a license it did not pay for. Subscription licenses
+ * are never changed here (normally Stripe sends subscription.deleted when the
+ * subscription is canceled after a refund); they only raise an ops alert.
+ * An unresolvable refund changes nothing and alerts ops.
  */
 async function handleChargeRefunded(
   db: DrizzleDb,
@@ -886,52 +887,24 @@ async function handleChargeRefunded(
 ): Promise<void> {
   console.log(`[Stripe] Charge refunded: ${charge.id}`);
 
-  // Exact resolution first: map the charge to the checkout session it paid
-  // for and revoke that specific license. Lifetime charges usually carry NO
-  // customer (checkout payment mode defaults to customer_creation=
-  // if_required), and the customer heuristic below picks the *most recent*
-  // lifetime license — wrong when an account holds several.
-  if (charge.payment_intent) {
-    const resolved = await revokeLicenseByPaymentIntent(db, charge, env);
-    if (resolved) return;
-  }
-
-  // Fallback: legacy events without payment_intent, or no session/license
-  // matched — resolve via customer → most recent lifetime license.
-  if (!charge.customer) {
-    console.warn(`[Stripe] No customer on refunded charge ${charge.id}`);
-    return;
-  }
-
-  // Get user by Stripe customer ID
-  const user = await getUserByStripeCustomerId(db, charge.customer);
-  if (!user) {
-    console.warn(`[Stripe] No user found for refunded charge customer ${charge.customer}`);
-    return;
-  }
-
-  // Find the most recent lifetime license for this user
-  const license = await getLifetimeLicenseByUserId(db, user.id);
+  const license = charge.payment_intent
+    ? await resolveLicenseByPaymentIntent(db, env, charge.payment_intent)
+    : null;
 
   if (!license) {
-    const subscriptionLicense = await db.query.licenses.findFirst({
-      where: and(
-        eq(licenses.userId, user.id),
-        isNotNull(licenses.stripeSubscriptionId)
-      ),
-      orderBy: desc(licenses.createdAt),
-    });
-    if (subscriptionLicense) {
-      await alertSubscriptionRefund(env, charge, subscriptionLicense);
-      return;
-    }
-    console.log(`[Stripe] No lifetime license found for user ${user.id}, ignoring refund`);
+    const detail =
+      `Charge refunded but NO license could be resolved; nothing changed. ` +
+      `charge=${charge.id}, customer=${charge.customer ?? 'none'}, ` +
+      `payment_intent=${charge.payment_intent ?? 'none'}, ` +
+      `refunded=${charge.amount_refunded ?? 'unknown'} of charged=${charge.amount ?? 'unknown'} ` +
+      `${charge.currency ?? ''} (minor units). Manual review required.`;
+    console.warn(`[Stripe][REFUND_UNRESOLVED] ${detail}`);
+    await sendOpsAlert(env, 'Stripe REFUND_UNRESOLVED', detail);
     return;
   }
 
-  // Only revoke if it's an active lifetime license
   if (license.planType !== 'lifetime') {
-    console.log(`[Stripe] License ${license.id} is not lifetime (${license.planType}), ignoring refund`);
+    await alertSubscriptionRefund(env, charge, license);
     return;
   }
 
@@ -945,9 +918,70 @@ async function handleChargeRefunded(
     return;
   }
 
-  // Revoke the license
   await revokeLicense(db, license.id, `Refunded: charge_${charge.id}`);
-  console.log(`[Stripe] Lifetime license ${license.id} revoked due to refund`);
+  console.log(
+    `[Stripe] Lifetime license ${license.id} revoked due to refund ` +
+    `(resolved via payment_intent ${charge.payment_intent})`
+  );
+}
+
+/**
+ * Resolve the exact license a payment paid for:
+ *   lifetime purchase: payment_intent → checkout session → stripe_session_id;
+ *   subscription charge (first or renewal): payment_intent → invoice →
+ *   subscription → stripe_subscription_id.
+ * Returns null when neither matches (or the Stripe lookups fail).
+ */
+async function resolveLicenseByPaymentIntent(
+  db: DrizzleDb,
+  env: Env,
+  paymentIntent: string
+): Promise<License | null> {
+  const sessionId = await findSessionIdByPaymentIntent(env, paymentIntent);
+  const bySession = sessionId ? await getLicenseBySessionId(db, sessionId) : null;
+  if (bySession) return bySession;
+
+  const subscriptionId = await findSubscriptionIdByPaymentIntent(env, paymentIntent);
+  return subscriptionId ? getLicenseBySubscriptionId(db, subscriptionId) : null;
+}
+
+/**
+ * Look up the subscription an invoice payment belongs to. API versions
+ * ≥2025-03-31 removed charge.invoice / payment_intent.invoice; the link now
+ * lives on InvoicePayment. Returns undefined when there is none or the
+ * lookup fails (logged).
+ */
+async function findSubscriptionIdByPaymentIntent(
+  env: Env,
+  paymentIntent: string
+): Promise<string | undefined> {
+  const query = new URLSearchParams({
+    'payment[type]': 'payment_intent',
+    'payment[payment_intent]': paymentIntent,
+    'expand[]': 'data.invoice',
+    limit: '1',
+  });
+  try {
+    const res = await fetch(`https://api.stripe.com/v1/invoice_payments?${query}`, {
+      headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
+      signal: AbortSignal.timeout(OUTBOUND_FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      console.warn(
+        `[Stripe] Invoice payment lookup for payment_intent ${paymentIntent} failed (status ${res.status})`
+      );
+      return undefined;
+    }
+    const body = (await res.json()) as { data?: Array<{ invoice?: StripeInvoice | string | null }> };
+    const invoice = body.data?.[0]?.invoice;
+    return invoice && typeof invoice === 'object' ? getInvoiceSubscriptionId(invoice) ?? undefined : undefined;
+  } catch (error) {
+    console.warn(
+      `[Stripe] Invoice payment lookup for payment_intent ${paymentIntent} ` +
+      `threw: ${error instanceof Error ? error.message : String(error)}`
+    );
+    return undefined;
+  }
 }
 
 /**
@@ -981,8 +1015,7 @@ async function alertSubscriptionRefund(
 
 /**
  * Look up the Checkout Session that created a payment_intent. Returns
- * undefined when there is none or the lookup fails (logged), so callers
- * fall back to customer resolution.
+ * undefined when there is none or the lookup fails (logged).
  */
 async function findSessionIdByPaymentIntent(
   env: Env,
@@ -1001,7 +1034,7 @@ async function findSessionIdByPaymentIntent(
     if (!res.ok) {
       console.warn(
         `[Stripe] Session lookup for payment_intent ${paymentIntent} ` +
-        `failed (status ${res.status}). Falling back to customer resolution.`
+        `failed (status ${res.status}).`
       );
       return undefined;
     }
@@ -1010,8 +1043,7 @@ async function findSessionIdByPaymentIntent(
   } catch (error) {
     console.warn(
       `[Stripe] Session lookup for payment_intent ${paymentIntent} ` +
-      `threw: ${error instanceof Error ? error.message : String(error)}. ` +
-      `Falling back to customer resolution.`
+      `threw: ${error instanceof Error ? error.message : String(error)}`
     );
     return undefined;
   }
@@ -1106,59 +1138,6 @@ async function handleDisputeCreated(
     ` Respond to the dispute in the Stripe dashboard.`;
   console.warn(`[Stripe][DISPUTE] ${detail}`);
   await sendOpsAlert(env, 'Stripe DISPUTE', detail);
-}
-
-/**
- * Resolve the exact license a refunded charge paid for:
- * charge.payment_intent → checkout session → licenses.stripe_session_id.
- *
- * Returns true when the charge was definitively resolved to a license
- * (revoked, or deliberately skipped because it isn't an active lifetime
- * license). Returns false when no session/license matched, so the caller
- * may fall back to the customer heuristic.
- */
-async function revokeLicenseByPaymentIntent(
-  db: DrizzleDb,
-  charge: StripeCharge,
-  env: Env
-): Promise<boolean> {
-  const sessionId = await findSessionIdByPaymentIntent(env, charge.payment_intent ?? '');
-  if (!sessionId) {
-    return false; // Charge wasn't made through Checkout (or session expired).
-  }
-
-  const license = await getLicenseBySessionId(db, sessionId);
-  if (!license) {
-    return false; // e.g. subscription checkout — no session id on the license.
-  }
-
-  if (license.planType !== 'lifetime') {
-    console.log(
-      `[Stripe] License ${license.id} for session ${sessionId} is not ` +
-      `lifetime (${license.planType}), ignoring refund`
-    );
-    await alertSubscriptionRefund(env, charge, license);
-    return true;
-  }
-
-  if (license.status !== 'active') {
-    console.log(
-      `[Stripe] License ${license.id} already ${license.status}, ignoring refund`
-    );
-    return true;
-  }
-
-  if (!isFullRefund(charge)) {
-    await alertPartialRefund(env, charge, license);
-    return true;
-  }
-
-  await revokeLicense(db, license.id, `Refunded: charge_${charge.id}`);
-  console.log(
-    `[Stripe] Lifetime license ${license.id} revoked due to refund ` +
-    `(resolved via payment_intent ${charge.payment_intent})`
-  );
-  return true;
 }
 
 /**
