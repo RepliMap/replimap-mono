@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Check, X, Shield } from "lucide-react"
 import { PLANS, SOVEREIGN_FEATURES, type PlanName, type BillingPeriod } from "@/lib/pricing"
-import { checkoutHref, freeSignupHref, SOVEREIGN_CONTACT } from "@/lib/cta-links"
+import { checkoutHref, SOVEREIGN_CONTACT } from "@/lib/cta-links"
 
 // Transform PLANS object to array for rendering, excluding sovereign (shown separately)
 const plansList = (Object.entries(PLANS) as [PlanName, (typeof PLANS)[PlanName]][])
@@ -114,7 +114,7 @@ export function Pricing() {
                 <Link
                   href={
                     plan.key === "community"
-                      ? freeSignupHref(`pricing_community`)
+                      ? "/docs/installation"
                       : checkoutHref(
                           plan.key as "pro" | "team",
                           billingPeriod

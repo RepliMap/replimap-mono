@@ -9,12 +9,12 @@ const faqs = [
   {
     question: "Is my AWS data sent to your servers?",
     answer:
-      "No. RepliMap runs 100% locally on your machine. Your AWS credentials and infrastructure data never leave your environment. We only contact our license server for subscription validation—no infrastructure data is transmitted.",
+      "No. RepliMap runs 100% locally on your machine. Your AWS credentials and infrastructure data never leave your environment. The free Community tier needs no account or license and makes no network call to RepliMap. Paid plans contact our license server only to activate or refresh a license; no infrastructure data is transmitted.",
   },
   {
     question: "Can I use RepliMap in air-gapped environments?",
     answer:
-      "Scanning and all reports run fully offline once your license is activated: after one activation call, Pro includes a 7-day offline grace period and Team 14 days after the paid period ends, and every generated report (including the interactive dependency graph) is a self-contained file that loads nothing from the internet. Sovereign adds air-gapped activation (from CLI 0.6.1) and a 30-day offline grace period: run `replimap license machine-id` on the isolated host, request a signed license file for that machine from us, then run `replimap license activate --file <path>`. No network call is made on the isolated host. The file is bound to one machine and expires on the date set when it is issued.",
+      "Scanning and all reports run fully offline once your license is activated: a paid license works offline until the paid period ends plus the plan's grace period (Pro 7 days, Team 14 days). After each renewal, run `replimap license refresh` once while online (ships in CLI 0.7.1; `replimap license activate KEY` works today). The Community tier needs no license at all. Every generated report (including the interactive dependency graph) is a self-contained file that loads nothing from the internet. Sovereign adds air-gapped activation (from CLI 0.6.1) and a 30-day offline grace period: run `replimap license machine-id` on the isolated host, request a signed license file for that machine from us, then run `replimap license activate --file <path>`. No network call is made on the isolated host. The file is bound to one machine and expires on the date set when it is issued.",
   },
   {
     question: "What AWS services are supported?",
@@ -24,17 +24,17 @@ const faqs = [
   {
     question: "Can I upgrade or downgrade my plan?",
     answer:
-      "Yes. Upgrades take effect immediately with prorated billing. Downgrades take effect at the end of your current billing cycle.",
+      "Yes. Plan changes go through the Stripe billing portal linked from your dashboard. Billing amounts and timing for a change are shown there before you confirm.",
   },
   {
     question: "How many AWS accounts can I scan?",
     answer:
-      "Community covers 1 AWS account. Pro and above are uncapped under fair use — RepliMap is built for contractors and consultancies who rotate through client accounts, so we don't meter the thing your job depends on.",
+      "There is no AWS-account limit on any plan, including Community. RepliMap is built for contractors and consultancies who rotate through client accounts. Plans differ in features and activated devices, not in how many accounts you scan.",
   },
   {
     question: "Does RepliMap do drift detection?",
     answer:
-      "Honestly: attribute-level drift comparison is experimental and not something we charge for today. What we ship and stand behind is IaC Coverage — telling you exactly which resources exist in no Terraform state at all, which is the question terraform plan structurally cannot answer.",
+      "Yes, and it is free on every plan, including --fail-on-drift for CI. Attribute-level drift comparison is still experimental. What we ship and stand behind is IaC Coverage — telling you exactly which resources exist in no Terraform state at all, which is the question terraform plan structurally cannot answer.",
   },
 ]
 
