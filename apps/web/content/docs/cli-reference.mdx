@@ -104,6 +104,8 @@ replimap graph --profile prod --format html --output infra.html
 | `--no-collapse` | Disable resource grouping |
 | `--open` / `--no-open` | Open in browser after generation |
 
+`graph` is free on every plan. On Community the HTML export carries a watermark; Pro and above export without it.
+
 #### Interactive Graph Features
 
 The HTML graph is a **single self-contained file** — D3 is inlined, nothing
@@ -113,7 +115,7 @@ to a client as-is. It includes:
 | Feature | Description |
 |---------|-------------|
 | **VPC/Subnet Containers** | Hierarchical layout — public/private subnets nested in their VPC |
-| **Blast Radius** | Click a resource to highlight everything it touches |
+| **Blast Radius** | Click a resource to highlight everything it touches (for a full impact analysis of one resource, see `deps`, Pro+) |
 | **Search & Filters** | Find resources by name/type; collapsible filter panel |
 | **Legend & Tooltips** | Per-type legend, hover details, zoom/pan |
 
@@ -259,7 +261,7 @@ replimap analyze graph.db --simplify --output simplified.db
 
 ### deps
 
-Explores resource dependencies and blast radius.
+Explores resource dependencies and blast radius (the Dependency Explorer, Pro+). The free `replimap graph` command draws the dependency map; its HTML export is watermarked on Community.
 
 ```bash
 replimap deps sg-12345 --region us-east-1
@@ -312,7 +314,7 @@ replimap drift --profile prod --state ./terraform.tfstate
 | `--state-key` | S3 key for remote state |
 | `--format` | `console`, `html`, `json` |
 | `--managed-only` | Only report drift for resources managed in the state |
-| `--fail-on-drift` | Exit code 1 if any drift detected (CI) |
+| `--fail-on-drift` | Exit code 1 if any drift detected (CI). Free |
 | `--fail-on-high` | Exit code 1 only for high-severity drift (CI) |
 
 #### Offline Drift Detection (`drift-offline`)
@@ -371,9 +373,9 @@ replimap audit --profile prod --format html --output audit.html
 | `--output` | Report path (default: `~/.replimap/reports/<timestamp>/`) |
 | `--framework` | `soc2` (default), `apra_cps234`, `rbnz_bs11`, `nzism`, `all` |
 | `--state` | Terraform state file — switches to SOC 2 evidence mode |
-| `--fail-on-high` | Exit code 1 if HIGH/CRITICAL issues found (CI) |
-| `--fail-on-score` | Exit code 1 if score below threshold (CI) |
-| `--fix` | Generate Terraform remediation code for findings |
+| `--fail-on-high` | Exit code 1 if HIGH/CRITICAL issues found (CI). Team+ |
+| `--fail-on-score` | Exit code 1 if score below threshold (CI). Team+ |
+| `--fix` | Generate Terraform remediation code for findings. Pro+ |
 | `--vpc` | Scope to a specific VPC |
 
 The full terminal summary (score, grade, top issues) is free; exporting the
