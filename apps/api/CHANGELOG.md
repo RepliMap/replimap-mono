@@ -1,5 +1,7 @@
 # Changelog
 
+## [1.6.1](https://github.com/RepliMap/replimap-mono/compare/replimap-api-v1.6.0...replimap-api-v1.6.1) (2026-11-30)
+
 ## [1.6.0](https://github.com/RepliMap/replimap-mono/compare/replimap-api-v1.5.0...replimap-api-v1.6.0) (2026-11-30)
 
 

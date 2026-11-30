@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.10.0](https://github.com/RepliMap/replimap-mono/compare/replimap-web-v0.9.0...replimap-web-v0.10.0) (2026-11-30)
+
+
+### Features
+
+* **api,web:** show pending cancellation as "Ends &lt;date&gt;" on the dashboard ([95b2b5e](https://github.com/RepliMap/replimap-mono/commit/95b2b5e65638163f4c59adc66d8f26f9bed0502f))
+* **web:** add a Manage billing button on the license page ([df0e571](https://github.com/RepliMap/replimap-mono/commit/df0e571077858b7dde5dcfa605c9d5f14e370620))
+* **web:** add free plan limits table to pricing page ([6f63ec1](https://github.com/RepliMap/replimap-mono/commit/6f63ec1136103d27ae2559c06ddf25b024abd14f))
+* **web:** add llms.txt ([0f672cf](https://github.com/RepliMap/replimap-mono/commit/0f672cf6c541a4e70e7ae045012ae8ef007cd64b))
+* **web:** add real /pricing page and drop the redirect ([f7247ad](https://github.com/RepliMap/replimap-mono/commit/f7247ad0820a24a47ef9452dd9f2c340c3dbd6a0))
+* **web:** add Terraformer alternative page ([5e9fa44](https://github.com/RepliMap/replimap-mono/commit/5e9fa4473d6a6123c56e34bd17d28029bf4df694))
+* **web:** state the free one-VPC scope for import blocks ([9897726](https://github.com/RepliMap/replimap-mono/commit/98977264328a2517cb3480073c08564aeccf97c4))
+* **web:** stop selling lifetime plans ([eb08d60](https://github.com/RepliMap/replimap-mono/commit/eb08d60184e65d7e1ca98c635f51852b70a9b58f))
+* **web:** Terraformer alternative page, llms.txt, free plan table ([77214ab](https://github.com/RepliMap/replimap-mono/commit/77214ab743bde6caf4b2890a8e74de3ec6a97c15))
+
+
+### Bug Fixes
+
+* **web:** correct plan, account, offline and license claims on pricing and FAQ ([b3d90fc](https://github.com/RepliMap/replimap-mono/commit/b3d90fc753fe60fe282f22b819da66d87089fda9))
+* **web:** generate sitemap docs from source, add /pricing; allow /_next/ in robots ([1f62ae7](https://github.com/RepliMap/replimap-mono/commit/1f62ae78095aea76eaa69a6ded21c5511f7b4af7))
+* **web:** hide Cancel anytime for lifetime checkout ([15fb949](https://github.com/RepliMap/replimap-mono/commit/15fb949027d411e933fefc4d816d495d725cb7a7))
+* **web:** list Clerk and Cloudflare in privacy page ([9b036e9](https://github.com/RepliMap/replimap-mono/commit/9b036e9df22ee33280ffe533bdb7a4d1a294c4eb))
+* **web:** redirect legacy CLI checkout and contact URLs ([3828b24](https://github.com/RepliMap/replimap-mono/commit/3828b24c80601f5ed95ff8f23d375da46d315187))
+* **web:** send Strict-Transport-Security ([e0818ce](https://github.com/RepliMap/replimap-mono/commit/e0818ce056ffe69408b1543ecd58875c37631cf6))
+* **web:** send the Clerk token when opening the billing portal ([6f7d866](https://github.com/RepliMap/replimap-mono/commit/6f7d866a90162c0700828ab98823b837eb5ba71d))
+* **web:** send the license key in X-License-Key instead of the URL ([4d80cc3](https://github.com/RepliMap/replimap-mono/commit/4d80cc38b80ffa64959273e5a550751117445e84))
+* **web:** show renewal or end date for subscription licenses ([8046128](https://github.com/RepliMap/replimap-mono/commit/8046128050447db2fb44af395cb34d7cfa108259))
+* **web:** use real CI flag names in plan features ([c196892](https://github.com/RepliMap/replimap-mono/commit/c196892562973d1788f96d820dffb47c62909643))
+* **web:** www URLs, availability, Sovereign offer in JSON-LD; drop stale softwareVersion ([b1ac7a6](https://github.com/RepliMap/replimap-mono/commit/b1ac7a69a3eb40f763a1709c2f60f1a8c74bec84))
+
+
+### Documentation
+
+* **web:** 0.8.0 changelog highlights and release wording ([b72acb0](https://github.com/RepliMap/replimap-mono/commit/b72acb0423a79935628a158e895dcd04db8d7274))
+* **web:** 0.8.0 changelog highlights and release wording ([5438ee3](https://github.com/RepliMap/replimap-mono/commit/5438ee3c60ff19f06152028581d13f509d551d52))
+* **web:** 0.9.0 highlights, 41 resource types, iam:GetRolePolicy ([24f30f1](https://github.com/RepliMap/replimap-mono/commit/24f30f13f82dc87800fb73d8c45d07b48f38a5b7))
+* **web:** 0.9.0 highlights, 41 resource types, iam:GetRolePolicy ([c5fde35](https://github.com/RepliMap/replimap-mono/commit/c5fde35ec845bd89ec6d557a365b024160679dc1))
+* **web:** add CI and AI agents page ([f0f3e15](https://github.com/RepliMap/replimap-mono/commit/f0f3e15bc584fcd4011e656857bcca2353e4bf40))
+* **web:** drop validate (removed from the CLI), install-first footer CTA, compliance-platform FAQ ([57d222d](https://github.com/RepliMap/replimap-mono/commit/57d222dfdf10aff62727a0ec884b8a8bd5795498))
+* **web:** license refresh ships in CLI 0.8.0 ([c8ab596](https://github.com/RepliMap/replimap-mono/commit/c8ab596392e24f547de23c091d59f8d254eedd6a))
+* **web:** Python 3.11, tier labels, 0.7.0 changelog, demo version label ([299193a](https://github.com/RepliMap/replimap-mono/commit/299193a12b3cf7d567da7a0fe31b27a47c482913))
+* **web:** say what stays local precisely ([981cf15](https://github.com/RepliMap/replimap-mono/commit/981cf15a2879d5bb454c97b602cf6605bd5d0048))
+
 ## [0.9.0](https://github.com/RepliMap/replimap-mono/compare/replimap-web-v0.8.0...replimap-web-v0.9.0) (2026-11-30)
 
 
