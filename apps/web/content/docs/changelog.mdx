@@ -9,6 +9,23 @@ The authoritative changelog lives on GitHub:
 **[replimap-community — CHANGELOG.md](https://github.com/RepliMap/replimap-community/blob/main/CHANGELOG.md)**.
 Version history is also visible on [PyPI](https://pypi.org/project/replimap/#history).
 
+## Recent highlights (v0.8.0)
+
+- `replimap license refresh` re-validates your license after a subscription
+  renewal. When a paid period has ended, upgrade prompts and
+  `replimap license status` now say so and point to it
+- Drift no longer prints a secret from the Terraform state when the scanned
+  value is redacted inside a list or map, and never prints user data values
+- Resource types that could not be scanned show as unscanned in drift (not as
+  removed), `audit --fail-on-*` fails on a partial scan, and `codify` marks a
+  partial scan in its JSON, README and summary
+- The Python API and MCP server apply the same plan tiers as the CLI
+  (`deps` is Pro+); the MCP `replimap_audit` tool now works
+- `replimap validate` was removed: it crashed on every call
+- `replimap upgrade` links fixed
+- Checked before release on a real AWS account: a plan-only run of the
+  generated Terraform showed 2,523 import / 0 add / 0 destroy / 0 replace
+
 ## Recent highlights (v0.7.0)
 
 - Requires Python 3.11 or newer. Earlier releases declared 3.10 support but

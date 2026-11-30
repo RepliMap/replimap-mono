@@ -70,7 +70,7 @@ export default function DemoPage() {
               (123456789012, <Code>example.com</Code>) that contains no real infrastructure. The
               scanners and the <Code>codify</Code> pipeline are the real ones; nothing in the outputs is
               mocked. This demo was generated with RepliMap {s.replimapVersion}. The current release
-              is 0.7.0, and it generates Terraform for 39 resource types. The scan found{" "}
+              is 0.8.0, and it generates Terraform for 39 resource types. The scan found{" "}
               <strong className="text-foreground">{s.scanned} resources</strong>, which became a
               graph of <strong className="text-foreground">{s.graphNodes} nodes</strong> and{" "}
               <strong className="text-foreground">{s.graphEdges} edges</strong>.{" "}
