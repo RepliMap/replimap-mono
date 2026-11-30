@@ -11,6 +11,7 @@ import { eq, and, ne, notInArray, sql, desc, gte, count } from 'drizzle-orm';
 import * as schema from '../db/schema';
 import { generateId, nowISO, normalizeLicenseKey, normalizeMachineId } from './license';
 import { Errors } from './errors';
+import { PLAN_RANK, normalizePlanName } from './constants';
 
 // Re-export types from schema for convenience
 export type {
@@ -787,8 +788,11 @@ export async function getLicenseByUserEmailLatest(
 }
 
 /**
- * Get the most recent NON-EXPIRED license for a user identified by email —
- * any status except 'expired' (active, past_due, canceled, revoked).
+ * Get the best NON-EXPIRED license for a user identified by email — any
+ * status except 'expired' (active, past_due, canceled, revoked). Best =
+ * active paid (highest plan first), then active community, then the newest
+ * of the rest, so a newer revoked/canceled license never hides an older
+ * active paid one.
  *
  * Used by free-tier provisioning idempotency: a paid license that lapsed
  * into past_due/canceled must still block a fresh community license from
@@ -807,7 +811,7 @@ export async function getNonExpiredLicenseByUserEmail(
   });
   if (!userRow) return null;
 
-  const license = await db.query.licenses.findFirst({
+  const candidates = await db.query.licenses.findMany({
     where: and(
       eq(schema.licenses.userId, userRow.id),
       ne(schema.licenses.status, 'expired')
@@ -815,26 +819,13 @@ export async function getNonExpiredLicenseByUserEmail(
     orderBy: desc(schema.licenses.createdAt),
   });
 
-  return license ?? null;
-}
-
-/**
- * Get the most recent lifetime license for a user.
- * Used for refund processing when charge.refunded doesn't include session ID.
- */
-export async function getLifetimeLicenseByUserId(
-  db: DrizzleDb,
-  userId: string
-): Promise<schema.License | null> {
-  const result = await db.query.licenses.findFirst({
-    where: and(
-      eq(schema.licenses.userId, userId),
-      eq(schema.licenses.planType, 'lifetime')
-    ),
-    orderBy: desc(schema.licenses.createdAt),
-  });
-
-  return result ?? null;
+  // Lower score wins; the stable sort keeps newest-first among ties.
+  const score = (l: schema.License): number => {
+    if (l.status !== 'active') return 1;
+    const rank = PLAN_RANK[normalizePlanName(l.plan)] ?? 0;
+    return rank > 0 ? -rank : 0;
+  };
+  return [...candidates].sort((a, b) => score(a) - score(b))[0] ?? null;
 }
 
 /**
@@ -857,6 +848,21 @@ export async function revokeLicense(
       updatedAt: now,
     })
     .where(eq(schema.licenses.id, licenseId));
+}
+
+/**
+ * Undo a revocation (a won chargeback). Only acts on a license that is still
+ * revoked; clears the revoke reason and timestamp.
+ */
+export async function restoreRevokedLicense(
+  db: DrizzleDb,
+  licenseId: string,
+  status: Exclude<schema.LicenseStatus, 'revoked'>
+): Promise<void> {
+  await db
+    .update(schema.licenses)
+    .set({ status, revokedAt: null, revokedReason: null, updatedAt: nowISO() })
+    .where(and(eq(schema.licenses.id, licenseId), eq(schema.licenses.status, 'revoked')));
 }
 
 /**

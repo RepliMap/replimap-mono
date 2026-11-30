@@ -59,24 +59,36 @@ describe('activeDeviceCount — server-authoritative usage.machines_active', () 
   });
 });
 
-describe('expiresAt — status-dependent display (decision 3)', () => {
-  it('active license → null (renders "Never")', () => {
-    expect(expiresAt(apiLicense({ status: 'active' }))).toBeNull();
+describe('expiresAt — subscription period end vs lifetime "Never"', () => {
+  const lifetime = {
+    current_period_start: '2026-07-04T14:36:49.000Z',
+    current_period_end: '2099-12-31T23:59:59.000Z',
+    has_payment_method: false,
+  };
+
+  it('active subscription → "Renews" with the current period end', () => {
+    expect(expiresAt(apiLicense({ status: 'active' }))).toEqual({
+      label: 'Renews',
+      date: '2026-08-04T14:36:49.000Z',
+    });
   });
 
-  it('canceled license → paid-through date from subscription.current_period_end', () => {
-    expect(expiresAt(apiLicense({ status: 'canceled' }))).toBe(
-      '2026-08-04T14:36:49.000Z'
-    );
+  it('canceled subscription → "Ends" with the paid-through date', () => {
+    expect(expiresAt(apiLicense({ status: 'canceled' }))).toEqual({
+      label: 'Ends',
+      date: '2026-08-04T14:36:49.000Z',
+    });
   });
 
-  it('past_due license → paid-through date', () => {
-    expect(expiresAt(apiLicense({ status: 'past_due' }))).toBe(
-      '2026-08-04T14:36:49.000Z'
-    );
+  it('past_due subscription → "Ends" with the paid-through date', () => {
+    expect(expiresAt(apiLicense({ status: 'past_due' }))?.label).toBe('Ends');
   });
 
-  it('canceled with no period end recorded → null', () => {
+  it('active lifetime / community license → null (renders "Never")', () => {
+    expect(expiresAt(apiLicense({ status: 'active', subscription: lifetime }))).toBeNull();
+  });
+
+  it('subscription with no period end recorded → null', () => {
     expect(
       expiresAt(
         apiLicense({
@@ -84,7 +96,7 @@ describe('expiresAt — status-dependent display (decision 3)', () => {
           subscription: {
             current_period_start: null,
             current_period_end: null,
-            has_payment_method: false,
+            has_payment_method: true,
           },
         })
       )
