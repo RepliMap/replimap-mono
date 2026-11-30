@@ -36,7 +36,7 @@ import {
   deactivateAllDevices,
 } from '../lib/db';
 import { licenses, type License } from '../db/schema';
-import { eq, and, like } from 'drizzle-orm';
+import { eq, and, isNotNull, like } from 'drizzle-orm';
 import { sendOpsAlert } from '../lib/alerts';
 import { sendLicenseKeyEmail } from '../lib/email';
 
@@ -846,7 +846,8 @@ interface StripeCustomer {
 
 /**
  * Handle customer.deleted
- * Expires all licenses for the customer
+ * Expires the customer's active subscription licenses. Lifetime and
+ * community licenses are paid up / free and are not tied to the customer.
  */
 async function handleCustomerDeleted(
   db: DrizzleDb,
@@ -859,10 +860,13 @@ async function handleCustomerDeleted(
     return;
   }
 
-  // Get all licenses for this user and mark them as expired
   const activeLicenses = await db.select({ id: licenses.id })
     .from(licenses)
-    .where(and(eq(licenses.userId, user.id), eq(licenses.status, 'active')));
+    .where(and(
+      eq(licenses.userId, user.id),
+      eq(licenses.status, 'active'),
+      isNotNull(licenses.stripeSubscriptionId)
+    ));
 
   for (const license of activeLicenses) {
     await updateLicenseStatus(db, license.id, 'expired');

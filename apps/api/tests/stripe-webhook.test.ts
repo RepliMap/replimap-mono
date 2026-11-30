@@ -1899,6 +1899,31 @@ describe('customer.deleted', () => {
     const licenses = await licenseRows();
     expect(licenses[0].status).toBe('expired');
   });
+
+  it('keeps lifetime and community licenses active', async () => {
+    await seedSubscriptionLicense();
+    await deliver(
+      checkoutCompletedEvent({
+        mode: 'payment',
+        subscription: null,
+        metadata: { plan: 'pro', billing_period: 'lifetime' },
+      })
+    );
+    const [{ user_id }] = await rows<{ user_id: string }>('SELECT user_id FROM licenses LIMIT 1');
+    await env.DB.prepare(
+      "INSERT INTO licenses (id, user_id, license_key, plan, plan_type, status) VALUES ('lic_comm', ?, 'RM-COMM-0000-0000', 'community', 'free', 'active')"
+    ).bind(user_id).run();
+
+    const res = await deliver({
+      id: eventId(),
+      type: 'customer.deleted',
+      data: { object: { id: CUSTOMER, email: EMAIL, deleted: true } },
+    });
+    expect(res.status).toBe(200);
+
+    const byType = Object.fromEntries((await licenseRows()).map((l) => [l.plan_type, l.status]));
+    expect(byType).toEqual({ monthly: 'expired', lifetime: 'active', free: 'active' });
+  });
 });
 
 // ============================================================================
