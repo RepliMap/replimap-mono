@@ -147,6 +147,8 @@ ENVIRONMENT = "production"
 CORS_ORIGIN = "https://www.replimap.com,https://replimap.com"
 # Exact origins allowed in checkout success_url/cancel_url (fail-closed).
 CHECKOUT_ALLOWED_ORIGINS = "https://www.replimap.com,https://replimap.com"
+# Temporary: released CLIs cannot activate key-2026-12 licences. Delete once 0.11.0 is on PyPI.
+CHECKOUT_PAUSED = "true"
 API_VERSION = "v1"
 
 # Daily data-retention job (same schedule as dev)

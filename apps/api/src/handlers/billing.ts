@@ -136,6 +136,16 @@ export async function handleCreateCheckout(
   const rateLimitHeaders = await rateLimit(env, 'activate', clientIP);
 
   try {
+    // New purchases only: webhooks, licences and the billing portal keep working.
+    if (env.CHECKOUT_PAUSED === 'true') {
+      throw new AppError(
+        'SERVER_CONFIG_ERROR',
+        'New purchases are paused while we publish RepliMap 0.11.0. You have not been charged. ' +
+          'Please try again later or contact support@replimap.com.',
+        503
+      );
+    }
+
     // Auth first: fail closed when Clerk is not configured, then require a
     // valid session token.
     if (!isClerkConfigured(env)) {

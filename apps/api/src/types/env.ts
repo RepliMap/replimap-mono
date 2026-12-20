@@ -79,6 +79,8 @@ export interface Env {
   // cancel_url (POST /v1/checkout/session). Fail-closed: unset, empty or '*'
   // rejects every checkout creation request.
   CHECKOUT_ALLOWED_ORIGINS?: string;
+  // 'true' refuses new checkouts with a 503. Unset or any other value: open.
+  CHECKOUT_PAUSED?: string;
   API_VERSION: string;
 
   // Set to 'true' in local dev to bypass rate limiting during e2e runs.

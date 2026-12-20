@@ -94,6 +94,23 @@ describe('Billing Endpoints', () => {
   }
 
   describe('POST /v1/checkout/session', () => {
+    it('refuses new checkouts while paused, without calling Stripe', async () => {
+      env = createMockEnv({ ...authedEnvOverrides, CHECKOUT_PAUSED: 'true' });
+
+      const request = await checkoutRequest({
+        plan: 'pro',
+        success_url: 'https://www.replimap.com/checkout/success',
+        cancel_url: 'https://www.replimap.com/checkout',
+      });
+
+      const response = await handleCreateCheckout(request, env, '1.2.3.4');
+      const data = await parseResponse<ErrorResponse>(response);
+
+      expect(response.status).toBe(503);
+      expect(data.message).toContain('paused');
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
     it('should reject request when Stripe is not configured', async () => {
       env = createMockEnv({ ...authedEnvOverrides, STRIPE_SECRET_KEY: undefined });
 
