@@ -4,9 +4,8 @@ import { useState } from "react"
 import Link from "next/link"
 import { SignInButton, SignedIn, SignedOut, UserButton } from "@/components/auth-components"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
-import { Github, Menu, Terminal, Star } from "lucide-react"
+import { Github, Menu, Terminal } from "lucide-react"
 import { freeSignupHref } from "@/lib/cta-links"
 
 export function Header() {
@@ -50,18 +49,14 @@ export function Header() {
 
         {/* Right Side Actions */}
         <div className="flex items-center gap-4">
-          {/* GitHub Stars */}
           <Link
             href="https://github.com/RepliMap/replimap-community"
             target="_blank"
             rel="noopener noreferrer"
+            aria-label="RepliMap on GitHub"
             className="hidden sm:flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
           >
             <Github className="w-4 h-4" />
-            <Star className="w-3 h-3" />
-            <Badge variant="secondary" className="text-xs">
-              523
-            </Badge>
           </Link>
 
           {/* Auth Actions - Desktop */}
