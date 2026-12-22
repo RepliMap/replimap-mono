@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/RepliMap/replimap-mono/compare/replimap-api-v1.6.0...replimap-api-v1.7.0) (2026-12-22)
+
+
+### Features
+
+* **api:** add a switch to pause new checkouts, on in prod ([aecd505](https://github.com/RepliMap/replimap-mono/commit/aecd50548d3d27097d5d5ce0051c8f612ae76e32))
+
 ## [1.6.0](https://github.com/RepliMap/replimap-mono/compare/replimap-api-v1.5.0...replimap-api-v1.6.0) (2026-11-30)
 
 
